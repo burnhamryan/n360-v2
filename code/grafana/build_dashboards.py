@@ -2835,14 +2835,11 @@ def risk():
                  'n360.risk_history', 'CSM', 'the last 30 loaded nights'), metric='customers at risk'))
     p.append(panel(4, 'At-risk renewals', 'stat', f"""
         SELECT now() AS time, toUInt64(countIf(level = 'risk' AND days_to_renewal BETWEEN 0 AND {window})) AS value,
-               if(countIf(level = 'risk' AND days_to_renewal BETWEEN 0 AND {window} AND renewal_amount IS NOT NULL) = 0,
-                  concat('within ', toString({window}), ' days'),
-                  concat({num_sql("toUInt64(sumIf(ifNull(renewal_amount, 0), level = 'risk' AND days_to_renewal BETWEEN 0 AND " + window + "))")},
-                         ' up for renewal within ', toString({window}), ' days')) AS change
+               concat('within ', toString({window}), ' days') AS change
         FROM n360.v_risk_customer WHERE {in_csm}""", 6, 3, 6, 5,
         describe('Customers at risk whose next renewal (the open Salesforce renewal, else the next contract term end) is '
-                 'within 120 days, and the amount on those renewal opportunities (Salesforce Amount, in its currency; '
-                 'not added up across currencies if there are several).', 'n360.v_risk_customer (n360.sf_opportunity)',
+                 'within 120 days. No dollar figures: N360 shows no money (Ryan, 2 Dec 2026; Salesforce amounts are '
+                 'stored but never shown).', 'n360.v_risk_customer',
                  'CSM', 'the latest load'),
         fmt='timeseries', field=plain(field_config(unit='locale', decimals=0, displayName='${__field.labels.change}')),
         options={'reduceOptions': {'calcs': ['lastNotNull'], 'fields': ''}, 'textMode': 'value_and_name', 'colorMode': 'none',
@@ -3076,14 +3073,13 @@ def risk_model_dashboard():
              (SELECT any({trained_auc}) FROM n360.v_risk_model) AS auc
         SELECT if(count() = 0, NULL, concat(
                    {plural("countIf(band = 'at risk')", 'customer', 'customers')}, ' at risk · ',
-                   if(sumIf(revenue_at_risk, revenue_at_risk IS NOT NULL) > 0,
-                      concat({num_sql("toUInt64(sumIf(revenue_at_risk, revenue_at_risk IS NOT NULL))")}, ' revenue at risk in renewals within {horizon} days · '), ''),
+                   {plural("countIf(band = 'at risk' AND eligible)", 'renewal', 'renewals')}, ' at risk within {horizon} days · ',
                    'model: ', if(kind = 'trained', 'learning from ', 'expert prior (starts learning at {first_stage} renewals lost; '),
                    {plural('events', 'recorded loss', 'recorded losses')}, if(kind = 'trained', '', ' so far)'),
                    if(auc IS NULL, '', concat(' · backtest AUC ', toString(round(auc, 2)))))) AS sentence
         FROM n360.v_risk_score WHERE {in_csm}""",
-        describe('Customers the model puts at risk (health under 50 or a hard red), the revenue at risk (chance of churn or '
-                 'downsell at the next renewal x the open Salesforce renewal amount, renewals within the horizon), and '
+        describe('Customers the model puts at risk (health under 50 or a hard red), how many of them renew within the '
+                 'horizon (no dollar figures: N360 shows no money, Ryan 2 Dec 2026), and '
                  'the model in use: the expert prior until enough outcomes exist, then a model trained on them. AUC: how '
                  'well it ranked customers out of time (0.5 = chance, 1 = perfect).',
                  'n360.v_risk_score, n360.v_risk_model, n360.v_risk_outcomes (code/risk/risk_model.py)', 'CSM', 'the newest score'))
@@ -3093,12 +3089,12 @@ def risk_model_dashboard():
         GROUP BY night""", 0, 3,
         describe('Customers with health under 50 or a hard red, each scored date (the score history is filled by '
                  '"risk_model.py score --as-of all" and each nightly run).', 'n360.risk_scores', 'CSM', 'the last 30 scored dates')))
-    p.append(single_tile(4, 'Revenue at risk', f"""
-        SELECT toUInt64(sumIf(revenue_at_risk, revenue_at_risk IS NOT NULL)) AS `chance x renewal amount, next {horizon} days`
+    p.append(single_tile(4, 'Renewals at risk', f"""
+        SELECT toUInt64(countIf(band = 'at risk' AND eligible)) AS `customers at risk renewing within {horizon} days`
         FROM n360.v_risk_score WHERE {in_csm}""", 6, 3,
-        describe(f'Sum over customers renewing within {horizon} days of: the chance of churn or downsell at that renewal '
-                 'times the open Salesforce renewal amount (its currency; not converted). Customers with no renewal '
-                 'amount add nothing.', 'n360.v_risk_score (n360.sf_opportunity)', 'CSM', 'the newest score')))
+        describe(f'Customers the model puts at risk whose next renewal is within {horizon} days. A count, not dollars: '
+                 'N360 shows no money (Ryan, 2 Dec 2026); Salesforce amounts are stored for the model but never shown.',
+                 'n360.v_risk_score', 'CSM', 'the newest score')))
     p.append(single_tile(5, 'Outcomes to learn from', f"""
         SELECT countIf(outcome IN ('churned', 'downsold')) AS `churns and downsells recorded (learning starts at {first_stage} renewals lost)`
         FROM n360.v_risk_outcomes""", 12, 3,
@@ -3119,7 +3115,7 @@ def risk_model_dashboard():
                      FROM n360.v_risk_drivers AS c WHERE c.points > 0.5 GROUP BY account)
         SELECT a.display_name AS Customer, s.band AS Band, s.health AS Health, s.probability AS `Chance at renewal`,
                if(s.eligible, 'within {horizon} days', 'later') AS Renewal, s.days_to_renewal AS `Renews in`,
-               s.revenue_at_risk AS `Revenue at risk`, ifNull(t.drivers, '') AS `Biggest drivers`,
+               ifNull(t.drivers, '') AS `Biggest drivers`,
                arrayStringConcat(s.hard_reds, ' · ') AS `Hard reds`, s.coverage AS Coverage, s.account AS account
         FROM n360.v_risk_score AS s INNER JOIN n360.account AS a ON a.account = s.account
         LEFT JOIN top AS t ON t.account = s.account
@@ -3127,7 +3123,7 @@ def risk_model_dashboard():
         ORDER BY indexOf({band_order}, Band), s.probability DESC""", 0, 8, 24, 13,
         describe('Every customer: band (hard reds, else health under 50 at risk, under 75 watch), health (100 = no risk; the '
                  'weighted scorecard), the chance of churn or downsell at the next renewal (logistic model; the expert '
-                 'prior until trained), revenue at risk, the three features costing the most health points, hard reds, '
+                 'prior until trained), the three features costing the most health points, hard reds, '
                  'and coverage (share of the model\'s weight with data: low coverage = less to go on). Pick a customer '
                  'above to see every feature below.', 'n360.v_risk_score, n360.v_risk_drivers', 'CSM', 'the newest score'),
         field=field_config([hidden('account'), coloured('Band', BAND, 'color-background'),
@@ -3135,12 +3131,12 @@ def risk_model_dashboard():
                                      ('custom.cellOptions', {'type': 'gauge', 'mode': 'basic', 'valueDisplayMode': 'text'})),
                             override('Chance at renewal', ('unit', 'percentunit'), ('decimals', 0)),
                             override('Coverage', ('unit', 'percentunit'), ('decimals', 0)),
-                            count_col('Revenue at risk'), override('Renews in', ('unit', 'suffix: d'), ('decimals', 0)),
-                            *[override(c, ('mappings', [empty_grey()])) for c in ('Health', 'Revenue at risk', 'Renews in')],
+                            override('Renews in', ('unit', 'suffix: d'), ('decimals', 0)),
+                            *[override(c, ('mappings', [empty_grey()])) for c in ('Health', 'Renews in')],
                             coloured('Renewal', {'later': ('Later', 'none')}),
                             override('Hard reds', ('mappings', [{'type': 'value', 'options': {'': {'text': ' ', 'index': 0}}}])),
                             width('Customer', 160), width('Band', 90), width('Health', 130), width('Chance at renewal', 90),
-                            width('Renewal', 120), width('Renews in', 120), width('Revenue at risk', 120), width('Coverage', 80),
+                            width('Renewal', 120), width('Renews in', 120), width('Coverage', 80),
                             width('Biggest drivers', 380),
                             with_links('Customer', {'title': 'Show this customer below',
                                                     'url': f"/d/{UID['risk_model']}?var-customer=${{__data.fields.account}}&${{__url_time_range}}"})]),

@@ -4,3 +4,5 @@ sample_data/nights/
 # Local secrets
 code/.env
 __pycache__/
+# Company-specific Salesforce settings (real account names)
+code/salesforce/salesforce.local.json
