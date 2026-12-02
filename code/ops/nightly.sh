@@ -55,7 +55,12 @@ loaded=0
 for night in $(ls_dirs "$N360_DROP" | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' | sort); do
   tmp="$WORK/$night"; rm -rf "$tmp"; mkdir -p "$tmp/rows"
   if ! get "${N360_DROP%/}/$night/rows/run.json" "$tmp/rows/run.json" 2>/dev/null; then
-    log "$night: no run.json yet (export still landing?); skipped"; rm -rf "$tmp"; continue
+    # 28 Nov 2026: say so only for a night newer than the live one (an export may still be landing). An older
+    # night without an export predates the exporter or was a failed pull: it can never load, so no line for it.
+    if [ -z "$newest" ] || [ "$newest" = "1970-01-01" ] || [[ ! "$night" < "$newest" ]]; then
+      log "$night: no run.json yet (export still landing?); skipped"
+    fi
+    rm -rf "$tmp"; continue
   fi
   run_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["run_id"])' "$tmp/rows/run.json")
   if grep -qx "$run_id" <<< "$known"; then rm -rf "$tmp"; continue; fi

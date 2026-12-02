@@ -58,7 +58,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "n360-clickhouse"
       },
-      "description": "Customers the model puts at risk (health under 50 or a hard red), the revenue at risk (chance of churn or downsell at the next renewal x the open Salesforce renewal amount, renewals within the horizon), and the model in use: the expert prior until enough outcomes exist, then a model trained on them. AUC: how well it ranked customers out of time (0.5 = chance, 1 = perfect).\n\n**Source:** n360.v_risk_score, n360.v_risk_model, n360.v_risk_outcomes (code/risk/risk_model.py)  \n**Filter:** CSM  \n**Window:** the newest score",
+      "description": "Customers the model puts at risk (health under 50 or a hard red), how many of them renew within the horizon (no dollar figures: N360 shows no money, Ryan 2 Dec 2026), and the model in use: the expert prior until enough outcomes exist, then a model trained on them. AUC: how well it ranked customers out of time (0.5 = chance, 1 = perfect).\n\n**Source:** n360.v_risk_score, n360.v_risk_model, n360.v_risk_outcomes (code/risk/risk_model.py)  \n**Filter:** CSM  \n**Window:** the newest score",
       "gridPos": {
         "x": 0,
         "y": 0,
@@ -74,7 +74,7 @@
           "editorType": "sql",
           "queryType": "table",
           "format": 1,
-          "rawSql": "WITH (SELECT any(kind) FROM n360.v_risk_model) AS kind,\n             (SELECT countIf(outcome IN ('churned', 'downsold')) FROM n360.v_risk_outcomes) AS events,\n             (SELECT any(JSONExtract(backtest, 'methods', 'trained model (probability)', 'auc', 'Nullable(Float64)')) FROM n360.v_risk_model) AS auc\n        SELECT if(count() = 0, NULL, concat(\n                   concat(toString(countIf(band = 'at risk')), if(countIf(band = 'at risk') = 1, ' customer', ' customers')), ' at risk \u00b7 ',\n                   if(sumIf(revenue_at_risk, revenue_at_risk IS NOT NULL) > 0,\n                      concat(if(toUInt64(sumIf(revenue_at_risk, revenue_at_risk IS NOT NULL)) IS NULL, NULL, if(toUInt64(sumIf(revenue_at_risk, revenue_at_risk IS NOT NULL)) >= 1000000, concat(toString(intDiv(toUInt64(sumIf(revenue_at_risk, revenue_at_risk IS NOT NULL)), 1000000)), ',', leftPad(toString(intDiv(toUInt64(sumIf(revenue_at_risk, revenue_at_risk IS NOT NULL)), 1000) % 1000), 3, '0'), ',', leftPad(toString(toUInt64(sumIf(revenue_at_risk, revenue_at_risk IS NOT NULL)) % 1000), 3, '0')), if(toUInt64(sumIf(revenue_at_risk, revenue_at_risk IS NOT NULL)) >= 1000, concat(toString(intDiv(toUInt64(sumIf(revenue_at_risk, revenue_at_risk IS NOT NULL)), 1000)), ',', leftPad(toString(toUInt64(sumIf(revenue_at_risk, revenue_at_risk IS NOT NULL)) % 1000), 3, '0')), toString(toUInt64(sumIf(revenue_at_risk, revenue_at_risk IS NOT NULL)))))), ' revenue at risk in renewals within 180 days \u00b7 '), ''),\n                   'model: ', if(kind = 'trained', 'learning from ', 'expert prior (starts learning at 10 renewals lost; '),\n                   concat(toString(events), if(events = 1, ' recorded loss', ' recorded losses')), if(kind = 'trained', '', ' so far)'),\n                   if(auc IS NULL, '', concat(' \u00b7 backtest AUC ', toString(round(auc, 2)))))) AS sentence\n        FROM n360.v_risk_score WHERE account IN (SELECT account FROM n360.account WHERE csm_rocketlane IN (${csm:singlequote}))",
+          "rawSql": "WITH (SELECT any(kind) FROM n360.v_risk_model) AS kind,\n             (SELECT countIf(outcome IN ('churned', 'downsold')) FROM n360.v_risk_outcomes) AS events,\n             (SELECT any(JSONExtract(backtest, 'methods', 'trained model (probability)', 'auc', 'Nullable(Float64)')) FROM n360.v_risk_model) AS auc\n        SELECT if(count() = 0, NULL, concat(\n                   concat(toString(countIf(band = 'at risk')), if(countIf(band = 'at risk') = 1, ' customer', ' customers')), ' at risk \u00b7 ',\n                   concat(toString(countIf(band = 'at risk' AND eligible)), if(countIf(band = 'at risk' AND eligible) = 1, ' renewal', ' renewals')), ' at risk within 180 days \u00b7 ',\n                   'model: ', if(kind = 'trained', 'learning from ', 'expert prior (starts learning at 10 renewals lost; '),\n                   concat(toString(events), if(events = 1, ' recorded loss', ' recorded losses')), if(kind = 'trained', '', ' so far)'),\n                   if(auc IS NULL, '', concat(' \u00b7 backtest AUC ', toString(round(auc, 2)))))) AS sentence\n        FROM n360.v_risk_score WHERE account IN (SELECT account FROM n360.account WHERE csm_rocketlane IN (${csm:singlequote}))",
           "refId": "A"
         }
       ],
@@ -239,13 +239,13 @@
     },
     {
       "id": 4,
-      "title": "Revenue at risk",
+      "title": "Renewals at risk",
       "type": "stat",
       "datasource": {
         "type": "grafana-clickhouse-datasource",
         "uid": "n360-clickhouse"
       },
-      "description": "Sum over customers renewing within 180 days of: the chance of churn or downsell at that renewal times the open Salesforce renewal amount (its currency; not converted). Customers with no renewal amount add nothing.\n\n**Source:** n360.v_risk_score (n360.sf_opportunity)  \n**Filter:** CSM  \n**Window:** the newest score",
+      "description": "Customers the model puts at risk whose next renewal is within 180 days. A count, not dollars: N360 shows no money (Ryan, 2 Dec 2026); Salesforce amounts are stored for the model but never shown.\n\n**Source:** n360.v_risk_score  \n**Filter:** CSM  \n**Window:** the newest score",
       "gridPos": {
         "x": 6,
         "y": 3,
@@ -261,7 +261,7 @@
           "editorType": "sql",
           "queryType": "table",
           "format": 1,
-          "rawSql": "SELECT toUInt64(sumIf(revenue_at_risk, revenue_at_risk IS NOT NULL)) AS `chance x renewal amount, next 180 days`\n        FROM n360.v_risk_score WHERE account IN (SELECT account FROM n360.account WHERE csm_rocketlane IN (${csm:singlequote}))",
+          "rawSql": "SELECT toUInt64(countIf(band = 'at risk' AND eligible)) AS `customers at risk renewing within 180 days`\n        FROM n360.v_risk_score WHERE account IN (SELECT account FROM n360.account WHERE csm_rocketlane IN (${csm:singlequote}))",
           "refId": "A"
         }
       ],
@@ -415,7 +415,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "n360-clickhouse"
       },
-      "description": "Every customer: band (hard reds, else health under 50 at risk, under 75 watch), health (100 = no risk; the weighted scorecard), the chance of churn or downsell at the next renewal (logistic model; the expert prior until trained), revenue at risk, the three features costing the most health points, hard reds, and coverage (share of the model's weight with data: low coverage = less to go on). Pick a customer above to see every feature below.\n\n**Source:** n360.v_risk_score, n360.v_risk_drivers  \n**Filter:** CSM  \n**Window:** the newest score",
+      "description": "Every customer: band (hard reds, else health under 50 at risk, under 75 watch), health (100 = no risk; the weighted scorecard), the chance of churn or downsell at the next renewal (logistic model; the expert prior until trained), the three features costing the most health points, hard reds, and coverage (share of the model's weight with data: low coverage = less to go on). Pick a customer above to see every feature below.\n\n**Source:** n360.v_risk_score, n360.v_risk_drivers  \n**Filter:** CSM  \n**Window:** the newest score",
       "gridPos": {
         "x": 0,
         "y": 8,
@@ -431,7 +431,7 @@
           "editorType": "sql",
           "queryType": "table",
           "format": 1,
-          "rawSql": "WITH top AS (SELECT account, arrayStringConcat(arraySlice(arrayMap(x -> x.2, arraySort(x -> -x.1,\n                                groupArray((points, transform(c.feature, ['pace_gap_pts', 'forecast_end_pct', 'renewal_forecast_risk', 'conv_change_30_pct', 'conv_change_90_pct', 'conv_volatility', 'silent_va_days_30', 'containment_pct', 'containment_change_pts', 'drop_days_30', 'legacy_va_share', 'features_used', 'build_change_pct', 'weeks_config_unchanged', 'days_since_contact', 'days_since_exec', 'open_tickets', 'oldest_open_ticket_days', 'csm_pulse', 'open_churn_risks', 'hard_red_cap'], ['Points behind the term (worst line)', 'Forecast at term end (lowest line)', 'Renewal forecast category (Salesforce)', 'Conversations, last 4 weeks against the 4 before', 'Conversations, last 12 weeks against the 12 before', 'Week-to-week volatility (12 weeks)', 'Days the worst VA was silent when conversations were expected (30 days, settled)', 'Containment (busiest VA with handoff data)', 'Containment change, 30 days against the 30 before', 'Days the worst VA was flagged as a drop (30 days, settled)', 'Share of conversations on VAs below V8', 'Target features used (of 5)', 'Cortex sessions and Explorer questions, 30 days against the 30 before', 'Weeks since any VA\\'s configuration changed', 'Days since the last customer contact (Salesforce)', 'Days since the last executive meeting (Salesforce)', 'Open support tickets', 'Age of the oldest open ticket', 'CSM rating (green 0, amber 0.5, red 1)', 'Open churn risks in the register', 'Hard red (health capped at 40)'], c.feature))))), 1, 3), ' \u00b7 ') AS drivers\n                     FROM n360.v_risk_drivers AS c WHERE c.points > 0.5 GROUP BY account)\n        SELECT a.display_name AS Customer, s.band AS Band, s.health AS Health, s.probability AS `Chance at renewal`,\n               if(s.eligible, 'within 180 days', 'later') AS Renewal, s.days_to_renewal AS `Renews in`,\n               s.revenue_at_risk AS `Revenue at risk`, ifNull(t.drivers, '') AS `Biggest drivers`,\n               arrayStringConcat(s.hard_reds, ' \u00b7 ') AS `Hard reds`, s.coverage AS Coverage, s.account AS account\n        FROM n360.v_risk_score AS s INNER JOIN n360.account AS a ON a.account = s.account\n        LEFT JOIN top AS t ON t.account = s.account\n        WHERE s.account IN (SELECT account FROM n360.account WHERE csm_rocketlane IN (${csm:singlequote}))\n        ORDER BY indexOf(['at risk', 'watch', 'healthy', 'not enough data', 'not reported', 'churned'], Band), s.probability DESC",
+          "rawSql": "WITH top AS (SELECT account, arrayStringConcat(arraySlice(arrayMap(x -> x.2, arraySort(x -> -x.1,\n                                groupArray((points, transform(c.feature, ['pace_gap_pts', 'forecast_end_pct', 'renewal_forecast_risk', 'conv_change_30_pct', 'conv_change_90_pct', 'conv_volatility', 'silent_va_days_30', 'containment_pct', 'containment_change_pts', 'drop_days_30', 'legacy_va_share', 'features_used', 'build_change_pct', 'weeks_config_unchanged', 'days_since_contact', 'days_since_exec', 'open_tickets', 'oldest_open_ticket_days', 'csm_pulse', 'open_churn_risks', 'hard_red_cap'], ['Points behind the term (worst line)', 'Forecast at term end (lowest line)', 'Renewal forecast category (Salesforce)', 'Conversations, last 4 weeks against the 4 before', 'Conversations, last 12 weeks against the 12 before', 'Week-to-week volatility (12 weeks)', 'Days the worst VA was silent when conversations were expected (30 days, settled)', 'Containment (busiest VA with handoff data)', 'Containment change, 30 days against the 30 before', 'Days the worst VA was flagged as a drop (30 days, settled)', 'Share of conversations on VAs below V8', 'Target features used (of 5)', 'Cortex sessions and Explorer questions, 30 days against the 30 before', 'Weeks since any VA\\'s configuration changed', 'Days since the last customer contact (Salesforce)', 'Days since the last executive meeting (Salesforce)', 'Open support tickets', 'Age of the oldest open ticket', 'CSM rating (green 0, amber 0.5, red 1)', 'Open churn risks in the register', 'Hard red (health capped at 40)'], c.feature))))), 1, 3), ' \u00b7 ') AS drivers\n                     FROM n360.v_risk_drivers AS c WHERE c.points > 0.5 GROUP BY account)\n        SELECT a.display_name AS Customer, s.band AS Band, s.health AS Health, s.probability AS `Chance at renewal`,\n               if(s.eligible, 'within 180 days', 'later') AS Renewal, s.days_to_renewal AS `Renews in`,\n               ifNull(t.drivers, '') AS `Biggest drivers`,\n               arrayStringConcat(s.hard_reds, ' \u00b7 ') AS `Hard reds`, s.coverage AS Coverage, s.account AS account\n        FROM n360.v_risk_score AS s INNER JOIN n360.account AS a ON a.account = s.account\n        LEFT JOIN top AS t ON t.account = s.account\n        WHERE s.account IN (SELECT account FROM n360.account WHERE csm_rocketlane IN (${csm:singlequote}))\n        ORDER BY indexOf(['at risk', 'watch', 'healthy', 'not enough data', 'not reported', 'churned'], Band), s.probability DESC",
           "refId": "A"
         }
       ],
@@ -594,22 +594,6 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Revenue at risk"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "locale"
-              },
-              {
-                "id": "decimals",
-                "value": 0
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "Renews in"
             },
             "properties": [
@@ -627,30 +611,6 @@
             "matcher": {
               "id": "byName",
               "options": "Health"
-            },
-            "properties": [
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "special",
-                    "options": {
-                      "match": "null",
-                      "result": {
-                        "text": "Not reported yet",
-                        "color": "#B4B4B4",
-                        "index": 0
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Revenue at risk"
             },
             "properties": [
               {
@@ -828,18 +788,6 @@
             "matcher": {
               "id": "byName",
               "options": "Renews in"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 120
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Revenue at risk"
             },
             "properties": [
               {

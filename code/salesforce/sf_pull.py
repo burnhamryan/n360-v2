@@ -56,7 +56,7 @@ def session(env):
 
 
 def soql(obj):
-    q = f"SELECT {', '.join(obj['fields'].values())} FROM {obj['sobject']}"
+    q = f"SELECT {', '.join(dict.fromkeys(obj['fields'].values()))} FROM {obj['sobject']}"   # each field once: SOQL refuses duplicates (two columns may map to one field)
     return q + (f" WHERE {obj['where']}" if obj.get('where') else '')
 
 
@@ -83,6 +83,22 @@ def row(rec, fields):
     return {col: field(rec, path) for col, path in fields.items()}
 
 
+SKIPPED = {}   # object -> why, for objects this user or org cannot query (sf_run.json "skipped")
+
+
+def optional(name, rows_fn):
+    """2 Dec 2026: Task or Event that this user cannot see (Salesforce INVALID_TYPE / INSUFFICIENT_ACCESS) is skipped with a note
+    instead of stopping the pull. Accounts, opportunities and contracts are required (Ryan: "I want contracts in")."""
+    try:
+        return rows_fn()
+    except SalesforceError as e:
+        if 'INVALID_TYPE' in str(e) or 'INSUFFICIENT_ACCESS' in str(e) or 'NOT_FOUND' in str(e):
+            SKIPPED[name] = str(e).split('"errorCode":')[-1][:80].strip(' "}]')
+            print(f'SKIPPED {name}: not available to this user ({SKIPPED[name]})')
+            return []
+        raise
+
+
 def pull(cfg, instance, token, today):
     v = cfg['api_version']
     o = cfg['objects']
@@ -94,13 +110,16 @@ def pull(cfg, instance, token, today):
         x = row(r, o['sf_opportunity']['fields'])
         x['is_renewal'] = (x.get('type') or '').lower() in renewal
         out['sf_opportunity'].append(x)
-    out['sf_contract'] = [row(r, o['sf_contract']['fields']) for r in query(instance, token, v, soql(o['sf_contract']))]
+    out['sf_contract'] = [row(r, o['sf_contract']['fields']) for r in query(instance, token, v, soql(o['sf_contract']))]   # required (Ryan, 2 Dec 2026: "I want contracts in")
+    for x in out['sf_contract']:   # Contract_Term_Months__c is a number field (12.0); the table holds whole months
+        if x.get('term_months') is not None: x['term_months'] = int(round(float(x['term_months'])))
     contact_subtypes = {t.lower() for t in cfg.get('contact', {}).get('task_subtypes', [])}
     execs = [k.lower() for k in cfg.get('executive_keywords', [])]
     acts = []
     for kind in ('task', 'event'):
-        for r in query(instance, token, v, soql(o[kind])):
+        for r in optional(kind, lambda: list(query(instance, token, v, soql(o[kind])))):
             x = row(r, o[kind]['fields'])
+            if x.get('activity_date'): x['activity_date'] = str(x['activity_date'])[:10]   # a datetime field (Task.CompletedDateTime) -> its UTC day
             x['kind'] = kind
             x.setdefault('status', None)
             x['is_closed'] = bool(x.get('is_closed')) if kind == 'task' else (x.get('activity_date') or '9999') <= today
@@ -120,6 +139,12 @@ def main():
     ap.add_argument('--config', default=os.path.join(HERE, 'salesforce.json'))
     a = ap.parse_args()
     cfg = json.load(open(a.config))
+    # 2 Dec 2026: company-specific values (real account names) live in salesforce.local.json beside it, never in Git
+    local = os.path.join(os.path.dirname(a.config), 'salesforce.local.json')
+    if os.path.exists(local):
+        for k, v in json.load(open(local)).items():
+            if isinstance(v, dict) and isinstance(cfg.get(k), dict): cfg[k] = {**cfg[k], **v}
+            elif not k.startswith('_'): cfg[k] = v
     try:
         instance, token = session(os.environ)
         today = dt.date.today().isoformat()
@@ -135,7 +160,7 @@ def main():
             for r in rows:
                 f.write(json.dumps({**r, 'run_id': run_id}, separators=(',', ':'), default=str) + '\n')
     run = {'run_id': run_id, 'pulled_at': pulled_at, 'instance': urllib.parse.urlsplit(instance).hostname,
-           'api_version': cfg['api_version'], 'row_counts': {t: len(r) for t, r in tables.items()}}
+           'api_version': cfg['api_version'], 'row_counts': {t: len(r) for t, r in tables.items()}, 'skipped': SKIPPED}
     with open(os.path.join(a.out, 'sf_run.json'), 'w') as f:
         json.dump(run, f, indent=1)
     print('PULLED', ' '.join(f'{t}={n}' for t, n in run['row_counts'].items()), 'into', a.out)

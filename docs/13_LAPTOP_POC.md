@@ -88,7 +88,8 @@ sf org login web --alias company
 ```
 ```bash
 export SF_INSTANCE_URL=$(sf org display --target-org company --json | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['instanceUrl'])")
-export SF_ACCESS_TOKEN=$(sf org display --target-org company --json | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['accessToken'])")
+export SF_ACCESS_TOKEN=$(sf org auth show-access-token --target-org company --json | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['accessToken'])")
+# (2 Dec 2026) Since 27 May 2026 `sf org display` redacts the token ("[REDACTED]…", 401 INVALID_AUTH_HEADER); show-access-token is the supported route.
 ```
 ```bash
 python3 code/salesforce/sf_pull.py --out ~/n360-work/salesforce
