@@ -301,7 +301,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "n360-clickhouse"
       },
-      "description": "Data checks the latest run passed, of the 9 in code/checks.sql. Any failure stops the load.\n\n**Source:** n360.runs, code/checks.sql  \n**Filter:** none  \n**Window:** the latest run",
+      "description": "Data checks the latest run passed, of the 10 in code/checks.sql. Any failure stops the load.\n\n**Source:** n360.runs, code/checks.sql  \n**Filter:** none  \n**Window:** the latest run",
       "gridPos": {
         "x": 14,
         "y": 3,
@@ -317,7 +317,7 @@
           "editorType": "sql",
           "queryType": "table",
           "format": 1,
-          "rawSql": "SELECT concat(toString(9 - length(checks_failed)), ' of 9') AS checks\n        FROM n360.runs ORDER BY loaded_at DESC, data_date DESC LIMIT 1",
+          "rawSql": "SELECT concat(toString(10 - length(checks_failed)), ' of 10') AS checks\n        FROM n360.runs ORDER BY loaded_at DESC, data_date DESC LIMIT 1",
           "refId": "A"
         }
       ],
