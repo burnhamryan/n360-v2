@@ -42,6 +42,8 @@ Example rows: run `python3 sample_data/generate_synthetic.py --out /tmp/rows` an
 | legacy_intents | UInt16 | Legacy intents still on the VA |
 | mcp_servers_live | UInt8 | MCP servers connected and live |
 | supervisory_rules_on | UInt8 | Supervisory rules switched on |
+| env_product_type | Nullable(String) | Environment Promotion (7 Dec 2026): the studio's environment product type for the VA, as read (`STATIC_ENV`, `DYNAMIC_ENV`, ...). Empty when not read |
+| ep_on | Nullable(UInt8) | 1 when env_product_type is read and is anything other than `STATIC_ENV`, 0 when `STATIC_ENV`, empty when not read. Never compare to `DYNAMIC_ENV`. Check `ep_matches_env_type` refuses a night where the two disagree |
 | run_id | UUID | |
 
 **Grain and history.** Read every VA at least weekly. **Keep every past read and write them all each night**

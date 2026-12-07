@@ -33,6 +33,7 @@ tool (Cortex sessions, 30d, US VAs only). `amount`, `unit`, `last_day`, `window_
 | Supervisory rules | supervisory_live, supervisory_default, supervisory_names |
 | Cortex | cortex_sessions_30d, cortex_last (US only; Netomi or customer not known: say so on the panel) |
 | Explorer | explorer_questions_30d, explorer_users_30d, explorer_last (customer users only) |
+| Environment Promotion (7 Dec 2026) | ep_on: 1 on EP (type not `STATIC_ENV`), 0 not, empty not read ("Not reported yet", never "Not on EP"). Beside the features, not one of them |
 
 ### `playbook_window`: one row per production playbook (complexity and live-but-idle)
 account, bot_id, va, task_id, playbook, instruction_chars, tools, trigger_chars, length_band

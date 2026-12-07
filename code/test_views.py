@@ -409,6 +409,27 @@ def main():
         check('quiet VAs: neither is scored for anomalies in the last 14 days: about 5 weeks at 0 takes the same-weekday '
               'baseline under 20, so the VA reads "Not scored" and the silence alert stops (docs/05)', not an, an)
 
+    # Environment Promotion (N360-119, 7 Dec 2026): on EP = env_product_type != 'STATIC_ENV'; not read = NULL, never off
+    ep = {r['va']: r['ep_status'] for r in q('SELECT va, ep_status FROM n360.v_va_ep')}
+    check('EP: Harbor Chat and Willow Chat (DYNAMIC_ENV) and Atlas Help (a third value) on EP, Bluebird Web (turned off) '
+          'not, Maple Voice not read (empty, never "Not on EP"); every other VA not on EP',
+          {k for k, v in ep.items() if v == 'On EP'} == {'Harbor Chat', 'Willow Chat', 'Atlas Help'}
+          and ep.get('Bluebird Web') == 'Not on EP' and 'Maple Voice' in ep and ep['Maple Voice'] is None
+          and all(v == 'Not on EP' for k, v in ep.items() if k not in ('Harbor Chat', 'Willow Chat', 'Atlas Help', 'Maple Voice')), ep)
+    cep = {r['account']: r['ep_status'] for r in q('SELECT account, ep_status FROM n360.v_customer_ep')}
+    check('EP: customers read "k of n VAs" (Harbor Telecom 1 of 2, Atlas Streaming 1 of 1) or "Not on EP" (Maple Clinics, '
+          'one VA unread and the rest off)', cep.get('Harbor Telecom') == '1 of 2 VAs' and cep.get('Atlas Streaming') == '1 of 1 VA'
+          and cep.get('Maple Clinics') == 'Not on EP' and sum(1 for v in cep.values() if v and ' of ' in v) == 3, cep)
+    chg = sorted((r['va'], int(r['prev_ep']), int(r['ep_on'])) for r in q(
+        'SELECT v.va_name AS va, e.prev_ep AS prev_ep, e.ep_on AS ep_on FROM n360.v_ep_change AS e '
+        'INNER JOIN n360.va AS v ON v.bot_id = e.bot_id'))
+    check('EP: changes between consecutive reads: Harbor Chat on, Bluebird Web off, Willow Chat on across its unread week '
+          '(an unread week is skipped, never a change)',
+          chg == [('Bluebird Web', 1, 0), ('Harbor Chat', 0, 1), ('Willow Chat', 0, 1)], chg)
+    mism = q("SELECT count() AS n FROM n360.va_config_snapshot WHERE (env_product_type IS NULL) != (ep_on IS NULL) "
+             "OR ep_on != toUInt8(env_product_type != 'STATIC_ENV')")[0]['n']
+    check('EP: ep_on agrees with env_product_type on every weekly read (checks.sql ep_matches_env_type)', int(mism) == 0, mism)
+
     print('VIEW TESTS PASSED' if not failed else f'{failed} VIEW TESTS FAILED')
     return 1 if failed else 0
 

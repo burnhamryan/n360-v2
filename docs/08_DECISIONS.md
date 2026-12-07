@@ -25,6 +25,7 @@
 | Anomaly thresholds (v1 and v2) are Ryan's to configure, in `n360.settings` | 24 Nov 2026 |
 | Production: self-hosted on AWS (one EC2 server, Docker, open source: ClickHouse, Grafana OSS, Caddy); Grafana sign-in with Google | 25 Nov 2026 |
 | Loads run from Ryan's laptop through a Session Manager tunnel for now; server-side loads later (`server_loads`) | 25 Nov 2026 |
+| Environment Promotion (N360-119): a VA is on EP when the studio's env_product_type is anything other than `STATIC_ENV` (test `!= 'STATIC_ENV'`, never `= 'DYNAMIC_ENV'`); not read is empty, "Not reported yet", never "Not on EP". Shown beside the target features, not one of them (not in "3 or more"). History is today's rule applied to each stored read | 7 Dec 2026 |
 | Adoption next step order: V8 / V9 → Cortex → Recipes → Testing → Calibration → Explorer (`n360.settings adoption_next_order`); the other adoption edges as proposed | 27 Nov 2026 |
 | Risk is scored per account, not per contract line or VA: one health score, one chance at renewal and one renewal date per customer (`docs/21_RISK_MODEL.md`) | 25 Nov 2026 |
 
@@ -66,4 +67,5 @@
 | Cross-account events: should spikes and drops on the same day be one event or two? | Built as two (by direction); one line to change |
 | Challenger model settings (Holt-Winters alpha 0.2, beta 0.01, gamma 0.2, 365-day fit) | First guesses; it does not beat the straight line overall on synthetic data (`10_CHALLENGER_BACKTEST.md`) |
 | Who may record anomaly reviews (loader user via `code/review_anomaly.py`; Grafana OSS cannot write) | Fine for one owner; a team needs its own way in |
+| Environment Promotion for VAs outside the N360 customers, and how much a VA uses EP (depth) | Not built: ask Ryan |
 | Term-end convention: synthetic ends a 12-month line on the last day of the month before its start month (29 Jan start → 31 Dec end; pool ends 28 Jan) | Check against the contract sheet before trusting % of term |

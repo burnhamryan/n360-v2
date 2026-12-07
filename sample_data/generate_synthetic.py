@@ -384,14 +384,15 @@ def phase2(T, va_daily, last, anchor, run_id):
         bot = uid('bot/' + vname)
         r = rnd('cfg', vname)
         pb, li, mcp, sup = r.randint(4, 14), r.randint(0, 40), r.randint(0, 2), r.randint(0, 3)
-        for m in mondays:
+        for wk, m in enumerate(mondays):
             newest = m == mondays[-1]
+            env = ep_env(vname, wk)
             ver = v7.get(vname, 'V8.2' if vname == 'Harbor Chat' and newest else ('V8.1' if vname == 'Harbor Chat' else 'V8.3'))
             T['va_config_snapshot'].append(dict(
                 snapshot_date=m.isoformat(), account=acct, bot_id=bot, engine_version=ver, engine_major=int(ver[1]),
                 v8_playbooks=0 if ver.startswith('V7') else pb + (2 if vname == 'Pinecrest Chat' and newest else 0),
                 legacy_intents=li + (25 if ver.startswith('V7') else 0), mcp_servers_live=mcp, supervisory_rules_on=sup,
-                run_id=run_id))
+                env_product_type=env, ep_on=None if env is None else int(env != 'STATIC_ENV'), run_id=run_id))
         if vname in v7:
             continue
         books = ['[SYNTHETIC] Order status', '[SYNTHETIC] Refund request', '[SYNTHETIC] Store hours', '[SYNTHETIC] Password reset']
@@ -436,6 +437,24 @@ def phase2(T, va_daily, last, anchor, run_id):
 
 # unbilled VAs with no conversations in the last 30 days: (name, customer, conversations a day before, from, shape)
 # At Cedar Logistics (unbilled only, already at risk, no Cortex) so no other planted case moves.
+# Environment Promotion (N360-119): studio env_product_type per weekly read, oldest week 0 .. newest week 7. Everyone
+# else reads STATIC_ENV (not on EP) every week. Planted:
+#   Harbor Chat   STATIC_ENV, then DYNAMIC_ENV in the two newest reads (turned on: one change, off -> on)
+#   Atlas Help    SYNTHETIC_OTHER_ENV every week: a value that is neither, so on EP (the rule is != 'STATIC_ENV')
+#   Bluebird Web  DYNAMIC_ENV, then STATIC_ENV from week 5 (turned off: one change, on -> off)
+#   Willow Chat   STATIC_ENV, not read in week 4, DYNAMIC_ENV from week 5 (one change, across the unread week)
+#   Maple Voice   never read (NULL: "Not reported yet", never "Not on EP")
+EP_PLAN = {'Harbor Chat': lambda w: 'DYNAMIC_ENV' if w >= 6 else 'STATIC_ENV',
+           'Atlas Help': lambda w: 'SYNTHETIC_OTHER_ENV',
+           'Bluebird Web': lambda w: 'STATIC_ENV' if w >= 5 else 'DYNAMIC_ENV',
+           'Willow Chat': lambda w: None if w == 4 else 'DYNAMIC_ENV' if w >= 5 else 'STATIC_ENV',
+           'Maple Voice': lambda w: None}
+
+
+def ep_env(vname, week):
+    return EP_PLAN.get(vname, lambda w: 'STATIC_ENV')(week)
+
+
 QUIET_VAS = [('Cedar Kiosk', 'Cedar Logistics', 70, dt.date(2026, 3, 1), 'zeros'),
              ('Cedar Legacy', 'Cedar Logistics', 120, dt.date(2026, 2, 1), 'stopped')]
 CORTEX_FROM = dt.date(2026, 10, 5)          # the Cortex source starts here (docs/25)
@@ -590,7 +609,8 @@ def adoption(T, va_daily, last, run_id, rnd, cortex):
             supervisory_names='tone, escalation' if current else '',
             cortex_sessions_30d=cortex_n, cortex_last=cx[1] and cx[1].isoformat() if cortex_n else None,
             explorer_questions_30d=explorer, explorer_users_30d=None if explorer is None else (r.randint(1, 6) if explorer else 0),
-            explorer_last=None if not explorer else (w_end - dt.timedelta(r.randint(0, 10))).isoformat(), run_id=run_id))
+            explorer_last=None if not explorer else (w_end - dt.timedelta(r.randint(0, 10))).isoformat(),
+            ep_on=None if ep_env(vname, 7) is None else int(ep_env(vname, 7) != 'STATIC_ENV'), run_id=run_id))
         for feature, amount, unit, ut, last_day in (
                 ('V8 playbooks', execs if current else None, 'executions', 'customer', last_exec),
                 ('Analytics assistant', explorer, 'questions', 'customer', None),

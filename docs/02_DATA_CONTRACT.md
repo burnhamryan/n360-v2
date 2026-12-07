@@ -144,7 +144,7 @@ definition changes `rule_hash`.
 | Line → pool | `pool_id` + account | Never compare a pooled line with billed alone |
 | Row → load | `run_id = runs.run_id` | Only `status = 'loaded'` is live |
 
-## The 8 checks (`checks.sql`; any offending row refuses the load, exit 3)
+## The 9 checks (`checks.sql`; any offending row refuses the load, exit 3)
 
 | Check | Fails when |
 |---|---|
@@ -156,6 +156,7 @@ definition changes `rule_hash`.
 | facts_end_on_last_day | A fact table does not end on the data-through day |
 | crosswalk_vas_known | A VA on a line has no VA row |
 | facts_not_empty | A core table is empty |
+| ep_matches_env_type | A weekly configuration read's `ep_on` disagrees with `env_product_type != 'STATIC_ENV'`, or one is empty and the other not (7 Dec 2026) |
 
 ## History and review tables (B15–B21, 24 Nov 2026; never swapped)
 

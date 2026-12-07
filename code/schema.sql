@@ -578,9 +578,15 @@ CREATE TABLE IF NOT EXISTS n360.va_config_snapshot         -- weekly configurati
     legacy_intents       UInt16,
     mcp_servers_live     UInt8,
     supervisory_rules_on UInt8,
+    env_product_type     LowCardinality(Nullable(String)),  -- Environment Promotion (7 Dec 2026): studio env_product_type as read
+    ep_on                Nullable(UInt8),                   -- 1 = on EP (env_product_type != 'STATIC_ENV'); NULL = not read
     run_id               UUID
 )
 ENGINE = MergeTree ORDER BY (account, bot_id, snapshot_date);
+-- Environment Promotion (N360-119, 7 Dec 2026). Nullable so a night exported before the export writes them still
+-- loads (the columns then read NULL: not read, never "not on EP"). checks.sql ep_matches_env_type keeps the two in step.
+ALTER TABLE n360.va_config_snapshot ADD COLUMN IF NOT EXISTS env_product_type LowCardinality(Nullable(String)) AFTER supervisory_rules_on;
+ALTER TABLE n360.va_config_snapshot ADD COLUMN IF NOT EXISTS ep_on Nullable(UInt8) AFTER env_product_type;
 
 CREATE TABLE IF NOT EXISTS n360.playbook_day               -- executions per playbook per day (built = has rows)
 (
@@ -674,9 +680,11 @@ CREATE TABLE IF NOT EXISTS n360.va_adoption                -- the v1.1 Adoption 
     explorer_questions_30d Nullable(UInt32),               -- customer users only, Netomi staff never count
     explorer_users_30d     Nullable(UInt16),
     explorer_last          Nullable(Date),
+    ep_on                  Nullable(UInt8),                -- Environment Promotion: 1 on EP, 0 not on EP, NULL not read (7 Dec 2026)
     run_id                 UUID
 )
 ENGINE = MergeTree ORDER BY (account, bot_id);
+ALTER TABLE n360.va_adoption ADD COLUMN IF NOT EXISTS ep_on Nullable(UInt8) AFTER explorer_last;
 
 CREATE TABLE IF NOT EXISTS n360.playbook_window            -- each production playbook, newest read (27 Nov 2026)
 (
@@ -1826,3 +1834,38 @@ CREATE TABLE IF NOT EXISTS n360.ops_night
     updated           DateTime64(3, 'UTC')
 )
 ENGINE = ReplacingMergeTree(updated) ORDER BY night;
+
+
+-- ───────────────────────── Environment Promotion (N360-119, 7 Dec 2026) ─────────────────────────────────────────
+-- Decided 7 Dec 2026: a VA is on EP when studio env_product_type is anything other than 'STATIC_ENV' (only
+-- DYNAMIC_ENV exists today; the test is != 'STATIC_ENV', never = 'DYNAMIC_ENV'). Not read = NULL = "Not reported
+-- yet", never "Not on EP". EP is shown beside the target features and is not one of them (not in "3 or more").
+
+CREATE OR REPLACE VIEW n360.v_va_ep AS
+-- Each VA's Environment Promotion, newest read (va_adoption, the export's page read).
+SELECT account, bot_id, va, ep_on,
+       multiIf(ep_on IS NULL, NULL, ep_on = 1, 'On EP', 'Not on EP') AS ep_status
+FROM n360.va_adoption;
+
+CREATE OR REPLACE VIEW n360.v_customer_ep AS
+-- Each customer: VAs on EP of its VAs. "k of n VAs" when any VA is on EP, "Not on EP" when every VA read is off,
+-- NULL when no VA was read. Counts of VAs only.
+SELECT account, count() AS vas, countIf(ep_on IS NOT NULL) AS vas_read, countIf(ep_on = 1) AS vas_on_ep,
+       multiIf(vas_read = 0, NULL, vas_on_ep = 0, 'Not on EP',
+               concat(toString(vas_on_ep), ' of ', toString(vas), if(vas = 1, ' VA', ' VAs'))) AS ep_status
+FROM n360.va_adoption GROUP BY account;
+
+CREATE OR REPLACE VIEW n360.v_ep_change AS
+-- VAs whose Environment Promotion changed between consecutive weekly reads that carried it (a read without the
+-- field is skipped, never taken as "off"). History is today's rule applied to the stored env_product_type of each
+-- old read, not what any page showed at the time.
+SELECT bot_id, account, snapshot_date, prev_date, prev_ep, ep_on, prev_type, env_product_type
+FROM (
+    SELECT bot_id, account, snapshot_date, ep_on, env_product_type,
+           lagInFrame(ep_on) OVER w AS prev_ep, lagInFrame(snapshot_date) OVER w AS prev_date,
+           lagInFrame(env_product_type) OVER w AS prev_type, row_number() OVER w AS rn
+    FROM n360.va_config_snapshot
+    WHERE ep_on IS NOT NULL
+    WINDOW w AS (PARTITION BY bot_id ORDER BY snapshot_date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+)
+WHERE rn > 1 AND ep_on != prev_ep;

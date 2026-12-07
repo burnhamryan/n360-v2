@@ -1075,7 +1075,7 @@
       "description": "For each feature: the reading, the evidence (counts and dates from the source) and the definition. Newest read of the Adoption detail tables (docs/25): the pipeline replaces them whole each night, so these are the 31-day window to the data-through day, not the dashboard's time range.\n\n**Source:** n360.v_va_feature_adoption  \n**Filter:** VA  \n**Window:** the newest read",
       "gridPos": {
         "x": 0,
-        "y": 12,
+        "y": 16,
         "w": 24,
         "h": 11
       },
@@ -1246,7 +1246,7 @@
       "description": "Every production playbook on this VA by executions over 31 days (an idle one shows 0). Newest read of the Adoption detail tables (docs/25): the pipeline replaces them whole each night, so these are the 31-day window to the data-through day, not the dashboard's time range.\n\n**Source:** n360.v_playbook  \n**Filter:** VA  \n**Window:** the newest read",
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 27,
         "w": 12,
         "h": 10
       },
@@ -1308,7 +1308,7 @@
       "description": "Each playbook on this VA as a point: instruction length across, executions up. Hover a point for the playbook. Newest read of the Adoption detail tables (docs/25): the pipeline replaces them whole each night, so these are the 31-day window to the data-through day, not the dashboard's time range.\n\n**Source:** n360.v_playbook  \n**Filter:** VA  \n**Window:** the newest read",
       "gridPos": {
         "x": 12,
-        "y": 23,
+        "y": 27,
         "w": 12,
         "h": 10
       },
@@ -1371,7 +1371,7 @@
       "description": "Every production playbook on this VA: sizes, length band, executions and their share of the VA, whether it ran, who built it, and its task id (to find it in the product). Newest read of the Adoption detail tables (docs/25): the pipeline replaces them whole each night, so these are the 31-day window to the data-through day, not the dashboard's time range.\n\n**Source:** n360.v_playbook  \n**Filter:** VA  \n**Window:** the newest read",
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 37,
         "w": 24,
         "h": 9
       },
@@ -1589,7 +1589,7 @@
       "description": "At each weekly configuration read: V8 playbooks (solid) and legacy intents still configured (dashed). The migration is done when the dashed line reaches 0.\n\n**Source:** n360.va_config_snapshot  \n**Filter:** VA  \n**Window:** dashboard time range, weekly reads",
       "gridPos": {
         "x": 0,
-        "y": 42,
+        "y": 46,
         "w": 12,
         "h": 8
       },
@@ -1674,7 +1674,7 @@
       "description": "The engine version at each weekly read: green V8 or later, amber older. Hover for the version.\n\n**Source:** n360.va_config_snapshot  \n**Filter:** VA  \n**Window:** dashboard time range, weekly reads",
       "gridPos": {
         "x": 12,
-        "y": 42,
+        "y": 46,
         "w": 12,
         "h": 8
       },
@@ -1752,10 +1752,10 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "n360-clickhouse"
       },
-      "description": "Per VA, the v1.1 configuration table: engine and playbooks, legacy intents left, idle playbooks, calibration, Behavior Validation and test runs, recipes live and their write actions, MCP servers (live, set up but not live, names) and supervisory rules (live, default). Newest read of the Adoption detail tables (docs/25): the pipeline replaces them whole each night, so these are the 31-day window to the data-through day, not the dashboard's time range.\n\n**Source:** n360.va_adoption  \n**Filter:** VA  \n**Window:** the newest read",
+      "description": "Per VA, the v1.1 configuration table: engine and playbooks, legacy intents left, idle playbooks, calibration, Behavior Validation and test runs, recipes live and their write actions, MCP servers (live, set up but not live, names), supervisory rules (live, default) and Environment Promotion. Newest read of the Adoption detail tables (docs/25): the pipeline replaces them whole each night, so these are the 31-day window to the data-through day, not the dashboard's time range. Environment Promotion (decided 7 Dec 2026): a VA is on it when the studio's environment product type reads anything other than static; a VA whose type was not read shows \"Not reported yet\", never \"Not on EP\". It sits beside the target features and is not one of them (not in \"3 or more\"). Counts of VAs and customers only.\n\n**Source:** n360.va_adoption  \n**Filter:** VA  \n**Window:** the newest read",
       "gridPos": {
         "x": 0,
-        "y": 50,
+        "y": 54,
         "w": 24,
         "h": 4
       },
@@ -1768,7 +1768,7 @@
           "editorType": "sql",
           "queryType": "table",
           "format": 1,
-          "rawSql": "SELECT va AS VA, engine_version AS Engine, playbooks_live AS `Playbooks live`, legacy_intents AS `Legacy intents`,\n               idle_playbooks AS Idle,\n               concat(toString(ifNull(calibration_runs, 0)), if(calibration_runs = 1, ' run, ', ' runs, '),\n                      toString(ifNull(calibration_completed, 0)), ' completed') AS Calibration,\n               concat(toString(toDayOfMonth(calibration_last)), ' ', formatDateTime(calibration_last, '%b %Y')) AS `Last calibrated`, ifNull(behavior_validation, 'not set') AS `Behavior Validation`,\n               test_runs AS `Test runs`, concat(toString(ifNull(recipes_production, 0)), ' of ', toString(ifNull(recipes, 0)), ' live') AS Recipes,\n               recipe_actions AS `Write actions`,\n               concat(toString(ifNull(mcp_live, 0)), ' live', if(ifNull(mcp_not_live, 0) > 0, concat(', ', toString(mcp_not_live), ' set up, not live'), '')) AS `MCP servers`,\n               mcp_names AS `MCP names`,\n               concat(toString(ifNull(supervisory_live, 0)), ' live, ', toString(ifNull(supervisory_default, 0)), ' default') AS `Supervisory rules`,\n               supervisory_names AS `Rule names`, toString(bot_id) AS bot, account\n        FROM n360.va_adoption WHERE toString(bot_id) IN (${va:singlequote}) ORDER BY VA",
+          "rawSql": "SELECT va AS VA, engine_version AS Engine, playbooks_live AS `Playbooks live`, legacy_intents AS `Legacy intents`,\n               idle_playbooks AS Idle,\n               concat(toString(ifNull(calibration_runs, 0)), if(calibration_runs = 1, ' run, ', ' runs, '),\n                      toString(ifNull(calibration_completed, 0)), ' completed') AS Calibration,\n               concat(toString(toDayOfMonth(calibration_last)), ' ', formatDateTime(calibration_last, '%b %Y')) AS `Last calibrated`, ifNull(behavior_validation, 'not set') AS `Behavior Validation`,\n               test_runs AS `Test runs`, concat(toString(ifNull(recipes_production, 0)), ' of ', toString(ifNull(recipes, 0)), ' live') AS Recipes,\n               recipe_actions AS `Write actions`,\n               concat(toString(ifNull(mcp_live, 0)), ' live', if(ifNull(mcp_not_live, 0) > 0, concat(', ', toString(mcp_not_live), ' set up, not live'), '')) AS `MCP servers`,\n               mcp_names AS `MCP names`,\n               concat(toString(ifNull(supervisory_live, 0)), ' live, ', toString(ifNull(supervisory_default, 0)), ' default') AS `Supervisory rules`,\n               supervisory_names AS `Rule names`,\n               multiIf(ep_on IS NULL, NULL, ep_on = 1, 'On EP', 'Not on EP') AS `Environment Promotion`,\n               toString(bot_id) AS bot, account\n        FROM n360.va_adoption WHERE toString(bot_id) IN (${va:singlequote}) ORDER BY VA",
           "refId": "A"
         }
       ],
@@ -1836,6 +1836,58 @@
                 "id": "custom.cellOptions",
                 "value": {
                   "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Environment Promotion"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "On EP": {
+                        "text": "On EP",
+                        "color": "#76C893",
+                        "index": 0
+                      },
+                      "Not on EP": {
+                        "text": "Not on EP",
+                        "color": "#D3D3D3",
+                        "index": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "Not reported yet",
+                        "color": "#B4B4B4",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
                 }
               },
               {
@@ -1962,6 +2014,152 @@
       "options": {
         "cellHeight": "sm"
       }
+    },
+    {
+      "id": 20,
+      "title": "Environment Promotion",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "n360-clickhouse"
+      },
+      "description": "Whether this VA is on Environment Promotion in the newest read. Environment Promotion (decided 7 Dec 2026): a VA is on it when the studio's environment product type reads anything other than static; a VA whose type was not read shows \"Not reported yet\", never \"Not on EP\". It sits beside the target features and is not one of them (not in \"3 or more\"). Counts of VAs and customers only.\n\n**Source:** n360.v_va_ep (n360.va_adoption)  \n**Filter:** VA  \n**Window:** the newest read",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "n360-clickhouse"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT ep_status AS v FROM n360.v_va_ep WHERE toString(bot_id) IN (${va:singlequote})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Not reported yet",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "On EP": {
+                  "text": "On EP",
+                  "color": "#76C893",
+                  "index": 0
+                },
+                "Not on EP": {
+                  "text": "Not on EP",
+                  "color": "#D3D3D3",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Not reported yet",
+                  "color": "#B4B4B4",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#B4B4B4"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/"
+        },
+        "textMode": "value",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "text": {
+          "valueSize": 18
+        }
+      }
+    },
+    {
+      "id": 21,
+      "title": "Environment Promotion changes on this VA",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "n360-clickhouse"
+      },
+      "description": "Each time this VA's Environment Promotion changed between two weekly reads that carried the type, newest first. Environment Promotion (decided 7 Dec 2026): a VA is on it when the studio's environment product type reads anything other than static; a VA whose type was not read shows \"Not reported yet\", never \"Not on EP\". It sits beside the target features and is not one of them (not in \"3 or more\"). Counts of VAs and customers only. History is today's rule applied to the type stored with each weekly read, not what a page showed at the time; a read without the type is skipped, never taken as \"Not on EP\".\n\n**Source:** n360.v_ep_change (n360.va_config_snapshot)  \n**Filter:** VA  \n**Window:** every weekly read",
+      "gridPos": {
+        "x": 6,
+        "y": 12,
+        "w": 18,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "n360-clickhouse"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT concat(toString(toDayOfMonth(snapshot_date)), ' ', formatDateTime(snapshot_date, '%b %Y')) AS `Read on`, concat(toString(toDayOfMonth(prev_date)), ' ', formatDateTime(prev_date, '%b %Y')) AS `Read before`,\n               concat(if(prev_ep = 1, 'On EP', 'Not on EP'), ' \u2192 ', if(ep_on = 1, 'On EP', 'Not on EP')) AS Change\n        FROM n360.v_ep_change WHERE toString(bot_id) IN (${va:singlequote}) ORDER BY snapshot_date DESC",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No change in any read"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Read on"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Read before"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm"
+      },
+      "n360MayBeEmpty": "this VA never changed"
     }
   ],
   "links": [
