@@ -1869,3 +1869,38 @@ FROM (
     WINDOW w AS (PARTITION BY bot_id ORDER BY snapshot_date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
 )
 WHERE rn > 1 AND ep_on != prev_ep;
+
+-- ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+-- Environment Promotion across Studio (7 Dec 2026): every VA in every region with its org, from the nightly's
+-- ep_vas.csv (pipeline step 5i). Newest night only, replaced whole. On EP = env_product_type != 'STATIC_ENV'.
+-- n360_account = the N360 customer whose VAs sit in that org; NULL for every other org. org_id is per region.
+CREATE TABLE IF NOT EXISTS n360.va_ep
+(
+    as_of             Date,
+    region            LowCardinality(String),
+    org_id            Nullable(UInt32),
+    org               Nullable(String),
+    org_type          Nullable(String),
+    n360_account      Nullable(String),
+    bot_id            UUID,
+    va                String,
+    env_product_type  Nullable(String),
+    ep_on             Nullable(UInt8),
+    bot_phase         Nullable(String),
+    created           Nullable(Date),
+    run_id            UUID
+)
+ENGINE = MergeTree ORDER BY (region, bot_id);
+
+CREATE OR REPLACE VIEW n360.v_studio_ep AS
+-- One row per Studio VA for the Environment Promotion dashboard. in_scope: a Client org or an N360 customer's org
+-- (org type alone is not enough: some customers are typed Pre-Sales). official_or_pilot: the default phase filter.
+SELECT e.region AS region, e.org_id AS org_id,
+       concat(ifNull(e.org, concat('Org ', toString(e.org_id))), ' (', e.region, ')') AS org_label,
+       e.org_type AS org_type, e.n360_account AS n360_account, a.display_name AS customer,
+       e.bot_id AS bot_id, e.va AS va, e.ep_on AS ep_on,
+       multiIf(e.ep_on IS NULL, NULL, e.ep_on = 1, 'On EP', 'Not on EP') AS ep_status,
+       e.bot_phase AS bot_phase, e.created AS created, e.as_of AS as_of,
+       toUInt8(e.org_type = 'Client' OR e.n360_account IS NOT NULL) AS in_scope,
+       toUInt8(e.bot_phase IN ('Official', 'Pilot')) AS official_or_pilot
+FROM n360.va_ep e LEFT JOIN n360.account a ON a.account = e.n360_account;

@@ -1,0 +1,731 @@
+{
+  "uid": "n360-ep",
+  "title": "N360 \u00b7 Environment Promotion",
+  "tags": [
+    "n360",
+    "customer-architect",
+    "leader"
+  ],
+  "editable": false,
+  "schemaVersion": 39,
+  "version": 1,
+  "timezone": "utc",
+  "time": {
+    "from": "now-90d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "scope",
+        "label": "Org scope",
+        "type": "custom",
+        "query": "Customers : customers, All orgs : all",
+        "options": [
+          {
+            "text": "Customers",
+            "value": "customers",
+            "selected": true
+          },
+          {
+            "text": "All orgs",
+            "value": "all",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "Customers",
+          "value": "customers"
+        },
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "name": "phase",
+        "label": "Phase",
+        "type": "custom",
+        "query": "Official and Pilot : official_pilot, All phases : all",
+        "options": [
+          {
+            "text": "Official and Pilot",
+            "value": "official_pilot",
+            "selected": true
+          },
+          {
+            "text": "All phases",
+            "value": "all",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "Official and Pilot",
+          "value": "official_pilot"
+        },
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "name": "region",
+        "label": "Region",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "n360-clickhouse"
+        },
+        "query": "SELECT DISTINCT region FROM n360.v_studio_ep ORDER BY region",
+        "definition": "SELECT DISTINCT region FROM n360.v_studio_ep ORDER BY region",
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 1
+      },
+      {
+        "name": "org",
+        "label": "Org",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "n360-clickhouse"
+        },
+        "query": "SELECT DISTINCT org_label FROM n360.v_studio_ep WHERE (${scope:singlequote} = 'all' OR in_scope = 1) ORDER BY org_label",
+        "definition": "SELECT DISTINCT org_label FROM n360.v_studio_ep WHERE (${scope:singlequote} = 'all' OR in_scope = 1) ORDER BY org_label",
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "In one sentence",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "n360-clickhouse"
+      },
+      "description": "VAs on Environment Promotion in the filtered orgs. On EP when the VA's environment setting is anything other than static.\n\n**Source:** Studio, every VA in every region with its org (nightly step 5i; n360.va_ep via n360.v_studio_ep)  \n**Filter:** Org scope, Phase, Region and Org above (default: Client orgs and N360 customers' orgs; Official and Pilot)  \n**Window:** the latest load",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 18,
+        "h": 3
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "n360-clickhouse"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT if(count() = 0, NULL, concat(toString(countIf(ep_on = 1)), ' VA', if(countIf(ep_on = 1) = 1, '', 's'),\n               ' on Environment Promotion across ', toString(uniqExactIf(org_label, ep_on = 1)), ' org',\n               if(uniqExactIf(org_label, ep_on = 1) = 1, '', 's'), '; ', toString(uniqExactIf(n360_account, ep_on = 1)),\n               ' N360 customer', if(uniqExactIf(n360_account, ep_on = 1) = 1, ' has', 's have'), ' at least one.'))\n        FROM n360.v_studio_ep WHERE (${scope:singlequote} = 'all' OR in_scope = 1) AND (${phase:singlequote} = 'all' OR official_or_pilot = 1) AND region IN (${region:singlequote}) AND org_label IN (${org:singlequote})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Nothing loaded yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/"
+        },
+        "textMode": "value",
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "text": {
+          "valueSize": 17
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Data",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "n360-clickhouse"
+      },
+      "description": "The last day of usage in this load, and the day it was loaded. Amber when the data is more than 2 days old (n360.settings stamp_stale_days): the numbers are the last good night's. Click for Pipeline health.\n\n**Source:** n360.v_freshness (n360.runs: loaded runs only)  \n**Filter:** none  \n**Window:** the latest load",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "n360-clickhouse"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT concat(stamp, if(stale, concat(' \u00b7 ', toString(days_old), ' days old'), '')) AS stamp FROM n360.v_freshness",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Not reported yet",
+          "mappings": [
+            {
+              "type": "regex",
+              "options": {
+                "pattern": ".* days old$",
+                "result": {
+                  "color": "#F0C25A",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "links": [
+            {
+              "title": "Pipeline health",
+              "url": "/d/n360-pipeline"
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/"
+        },
+        "textMode": "value",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "text": {
+          "valueSize": 13
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "VAs on EP",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "n360-clickhouse"
+      },
+      "description": "VAs whose environment setting is not static. On EP when the VA's environment setting is anything other than static.\n\n**Source:** Studio, every VA in every region with its org (nightly step 5i; n360.va_ep via n360.v_studio_ep)  \n**Filter:** Org scope, Phase, Region and Org above (default: Client orgs and N360 customers' orgs; Official and Pilot)  \n**Window:** the latest load",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "n360-clickhouse"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT toUInt64(countIf(ep_on = 1)) AS v FROM n360.v_studio_ep WHERE (${scope:singlequote} = 'all' OR in_scope = 1) AND (${phase:singlequote} = 'all' OR official_or_pilot = 1) AND region IN (${region:singlequote}) AND org_label IN (${org:singlequote})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Not reported yet",
+          "unit": "locale",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/"
+        },
+        "textMode": "value_and_name",
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 34
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Orgs with a VA on EP",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "n360-clickhouse"
+      },
+      "description": "Orgs with at least one VA on EP. On EP when the VA's environment setting is anything other than static.\n\n**Source:** Studio, every VA in every region with its org (nightly step 5i; n360.va_ep via n360.v_studio_ep)  \n**Filter:** Org scope, Phase, Region and Org above (default: Client orgs and N360 customers' orgs; Official and Pilot)  \n**Window:** the latest load",
+      "gridPos": {
+        "x": 6,
+        "y": 3,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "n360-clickhouse"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT toUInt64(uniqExactIf(org_label, ep_on = 1)) AS v FROM n360.v_studio_ep WHERE (${scope:singlequote} = 'all' OR in_scope = 1) AND (${phase:singlequote} = 'all' OR official_or_pilot = 1) AND region IN (${region:singlequote}) AND org_label IN (${org:singlequote})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Not reported yet",
+          "unit": "locale",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/"
+        },
+        "textMode": "value_and_name",
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 34
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "N360 customers with a VA on EP",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "n360-clickhouse"
+      },
+      "description": "N360 customers whose Studio org has at least one VA on EP. On EP when the VA's environment setting is anything other than static.\n\n**Source:** Studio, every VA in every region with its org (nightly step 5i; n360.va_ep via n360.v_studio_ep)  \n**Filter:** Org scope, Phase, Region and Org above (default: Client orgs and N360 customers' orgs; Official and Pilot)  \n**Window:** the latest load",
+      "gridPos": {
+        "x": 12,
+        "y": 3,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "n360-clickhouse"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT toUInt64(uniqExactIf(n360_account, ep_on = 1)) AS v FROM n360.v_studio_ep WHERE (${scope:singlequote} = 'all' OR in_scope = 1) AND (${phase:singlequote} = 'all' OR official_or_pilot = 1) AND region IN (${region:singlequote}) AND org_label IN (${org:singlequote})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Not reported yet",
+          "unit": "locale",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/"
+        },
+        "textMode": "value_and_name",
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 34
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "VAs shown",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "n360-clickhouse"
+      },
+      "description": "Every VA in the filtered orgs, on EP or not. On EP when the VA's environment setting is anything other than static.\n\n**Source:** Studio, every VA in every region with its org (nightly step 5i; n360.va_ep via n360.v_studio_ep)  \n**Filter:** Org scope, Phase, Region and Org above (default: Client orgs and N360 customers' orgs; Official and Pilot)  \n**Window:** the latest load",
+      "gridPos": {
+        "x": 18,
+        "y": 3,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "n360-clickhouse"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT toUInt64(count()) AS v FROM n360.v_studio_ep WHERE (${scope:singlequote} = 'all' OR in_scope = 1) AND (${phase:singlequote} = 'all' OR official_or_pilot = 1) AND region IN (${region:singlequote}) AND org_label IN (${org:singlequote})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Not reported yet",
+          "unit": "locale",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/"
+        },
+        "textMode": "value_and_name",
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 34
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Orgs",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "n360-clickhouse"
+      },
+      "description": "One row per Studio org: its VAs on EP and not. Click an org to list its VAs below. An org belongs to an N360 customer when that customer's VAs sit in it.\n\n**Source:** Studio, every VA in every region with its org (nightly step 5i; n360.va_ep via n360.v_studio_ep)  \n**Filter:** Org scope, Phase, Region and Org above (default: Client orgs and N360 customers' orgs; Official and Pilot)  \n**Window:** the latest load",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "n360-clickhouse"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT org_label AS Org, any(customer) AS `N360 customer`, any(org_type) AS `Org type`,\n               toUInt64(count()) AS VAs, toUInt64(countIf(ep_on = 1)) AS `On EP`, toUInt64(countIf(ep_on = 0)) AS `Not on EP`,\n               toUInt64(countIf(ep_on IS NULL)) AS `Not reported yet`\n        FROM n360.v_studio_ep WHERE (${scope:singlequote} = 'all' OR in_scope = 1) AND (${phase:singlequote} = 'all' OR official_or_pilot = 1) AND region IN (${region:singlequote}) AND org_label IN (${org:singlequote})\n        GROUP BY org_label ORDER BY `On EP` DESC, VAs DESC, Org",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VAs"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "On EP"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Not on EP"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Not reported yet"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Org"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 320
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Org"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Show this org's VAs",
+                    "url": "/d/n360-ep?var-org=${__data.fields.Org}&var-scope=${scope}&var-phase=${phase}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 8,
+      "title": "VAs",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "n360-clickhouse"
+      },
+      "description": "Every VA in the filtered orgs, on EP first. On EP when the VA's environment setting is anything other than static; empty means the setting was not read.\n\n**Source:** Studio, every VA in every region with its org (nightly step 5i; n360.va_ep via n360.v_studio_ep)  \n**Filter:** Org scope, Phase, Region and Org above (default: Client orgs and N360 customers' orgs; Official and Pilot)  \n**Window:** the latest load",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 16
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "n360-clickhouse"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT org_label AS Org, customer AS `N360 customer`, va AS VA, ep_status AS `Environment Promotion`,\n               bot_phase AS Phase, created AS Created, region AS Region\n        FROM n360.v_studio_ep WHERE (${scope:singlequote} = 'all' OR in_scope = 1) AND (${phase:singlequote} = 'all' OR official_or_pilot = 1) AND region IN (${region:singlequote}) AND org_label IN (${org:singlequote})\n        ORDER BY ep_on = 1 DESC, Org, VA",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Environment Promotion"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "On EP": {
+                        "text": "On EP",
+                        "color": "#76C893",
+                        "index": 0
+                      },
+                      "Not on EP": {
+                        "text": "Not on EP",
+                        "color": "#D3D3D3",
+                        "index": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "Not reported yet",
+                        "color": "#B4B4B4",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Org"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 280
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VA"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 300
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    }
+  ],
+  "links": [
+    {
+      "type": "link",
+      "title": "Back to Overview",
+      "url": "/d/n360-overview",
+      "icon": "dashboard",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false,
+      "asDropdown": false,
+      "tags": []
+    }
+  ]
+}

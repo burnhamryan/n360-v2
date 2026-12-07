@@ -28,7 +28,7 @@ UID = {'overview': 'n360-overview', 'contracts': 'n360-contracts', 'customer': '
        'adoption': 'n360-adoption', 'requests': 'n360-requests',
        'containment': 'n360-containment', 'pipeline': 'n360-pipeline', 'health': 'n360-health', 'risk': 'n360-risk',
        'risk_model': 'n360-risk-model', 'adoption_customer': 'n360-adoption-customer',
-       'adoption_va': 'n360-adoption-va', 'cortex': 'n360-cortex', 'welcome': 'n360-welcome'}   # never change (links depend on them)
+       'adoption_va': 'n360-adoption-va', 'cortex': 'n360-cortex', 'welcome': 'n360-welcome', 'ep': 'n360-ep'}   # never change (links depend on them)
 FORECAST_WINDOWS = (30, 60, 90)   # Forecast "Crossing billed" stat (spec 6): display windows
 
 # Display colours: ONE palette (v2 principle 6: colour means status, nowhere else). Mid tones chosen to read on both
@@ -360,6 +360,7 @@ ROLE_EXTRA = {
     'n360-anomalies': ['customer-architect'],
     'n360-pipeline': ['admin'],
     'n360-ops': ['admin'],
+    'n360-ep': ['customer-architect', 'leader'],
 }
 
 
@@ -3478,8 +3479,67 @@ def welcome():
     return dashboard('n360-welcome', 'N360 · Welcome', p, links=[{**back_link(), 'title': 'Overview'}])
 
 
+# ───────────────────────── Environment Promotion across Studio (7 Dec 2026, N360-119) ─────────────────────────
+EP_SRC = 'Studio, every VA in every region with its org (nightly step 5i; n360.va_ep via n360.v_studio_ep)'
+EP_RULE = 'On EP when the VA\'s environment setting is anything other than static'
+EP_W = ("(${scope:singlequote} = 'all' OR in_scope = 1) AND (${phase:singlequote} = 'all' OR official_or_pilot = 1) "
+        "AND region IN (${region:singlequote}) AND org_label IN (${org:singlequote})")
+EP_FILTER = 'Org scope, Phase, Region and Org above (default: Client orgs and N360 customers\' orgs; Official and Pilot)'
+EP_LABELS = {'On EP': ('On EP', 'green'), 'Not on EP': ('Not on EP', 'grey_light')}
+
+
+def environment_promotion():
+    p = page_header(1, f"""
+        SELECT if(count() = 0, NULL, concat(toString(countIf(ep_on = 1)), ' VA', if(countIf(ep_on = 1) = 1, '', 's'),
+               ' on Environment Promotion across ', toString(uniqExactIf(org_label, ep_on = 1)), ' org',
+               if(uniqExactIf(org_label, ep_on = 1) = 1, '', 's'), '; ', toString(uniqExactIf(n360_account, ep_on = 1)),
+               ' N360 customer', if(uniqExactIf(n360_account, ep_on = 1) = 1, ' has', 's have'), ' at least one.'))
+        FROM n360.v_studio_ep WHERE {EP_W}""",
+        describe('VAs on Environment Promotion in the filtered orgs. ' + EP_RULE + '.', EP_SRC, EP_FILTER, 'the latest load'))
+    tiles = [
+        ('VAs on EP', "toUInt64(countIf(ep_on = 1))", 'VAs whose environment setting is not static.'),
+        ('Orgs with a VA on EP', "toUInt64(uniqExactIf(org_label, ep_on = 1))", 'Orgs with at least one VA on EP.'),
+        ('N360 customers with a VA on EP', "toUInt64(uniqExactIf(n360_account, ep_on = 1))",
+         'N360 customers whose Studio org has at least one VA on EP.'),
+        ('VAs shown', "toUInt64(count())", 'Every VA in the filtered orgs, on EP or not.'),
+    ]
+    for i, (title, expr, what) in enumerate(tiles):
+        p.append(single_tile(3 + i, title, f'SELECT {expr} AS v FROM n360.v_studio_ep WHERE {EP_W}', 6 * i, 3,
+                             describe(what + ' ' + EP_RULE + '.', EP_SRC, EP_FILTER, 'the latest load')))
+    org_link = {'title': 'Show this org\'s VAs',
+                'url': '/d/n360-ep?var-org=${__data.fields.Org}&var-scope=${scope}&var-phase=${phase}&${__url_time_range}'}
+    p.append(panel(7, 'Orgs', 'table', f"""
+        SELECT org_label AS Org, any(customer) AS `N360 customer`, any(org_type) AS `Org type`,
+               toUInt64(count()) AS VAs, toUInt64(countIf(ep_on = 1)) AS `On EP`, toUInt64(countIf(ep_on = 0)) AS `Not on EP`,
+               toUInt64(countIf(ep_on IS NULL)) AS `Not reported yet`
+        FROM n360.v_studio_ep WHERE {EP_W}
+        GROUP BY org_label ORDER BY `On EP` DESC, VAs DESC, Org""", 0, 8, 24, 12,
+        describe('One row per Studio org: its VAs on EP and not. Click an org to list its VAs below. '
+                 'An org belongs to an N360 customer when that customer\'s VAs sit in it.', EP_SRC, EP_FILTER, 'the latest load'),
+        field=plain(field_config(overrides=[count_col(c) for c in ('VAs', 'On EP', 'Not on EP', 'Not reported yet')]
+                                 + [width('Org', 320), override('Org', ('links', [org_link]))], noValue='')),
+        options={'showHeader': True, 'cellHeight': 'sm'}))
+    p.append(panel(8, 'VAs', 'table', f"""
+        SELECT org_label AS Org, customer AS `N360 customer`, va AS VA, ep_status AS `Environment Promotion`,
+               bot_phase AS Phase, created AS Created, region AS Region
+        FROM n360.v_studio_ep WHERE {EP_W}
+        ORDER BY ep_on = 1 DESC, Org, VA""", 0, 20, 24, 16,
+        describe('Every VA in the filtered orgs, on EP first. ' + EP_RULE + '; empty means the setting was not read.',
+                 EP_SRC, EP_FILTER, 'the latest load'),
+        field=plain(field_config(overrides=[coloured('Environment Promotion', EP_LABELS, cell='color-background'),
+                                            width('Org', 280), width('VA', 300)], noValue='')),
+        options={'showHeader': True, 'cellHeight': 'sm'}))
+    variables = [
+        custom_var('scope', 'Org scope', [('Customers', 'customers'), ('All orgs', 'all')]),
+        custom_var('phase', 'Phase', [('Official and Pilot', 'official_pilot'), ('All phases', 'all')]),
+        query_var('region', 'Region', 'SELECT DISTINCT region FROM n360.v_studio_ep ORDER BY region'),
+        query_var('org', 'Org', "SELECT DISTINCT org_label FROM n360.v_studio_ep WHERE (${scope:singlequote} = 'all' OR in_scope = 1) ORDER BY org_label"),
+    ]
+    return dashboard('n360-ep', 'N360 · Environment Promotion', p, variables, links=[back_link()])
+
+
 DASHBOARDS = [overview, contracts, customer, health, risk, risk_model_dashboard, contract_line, va, forecast, anomalies, containment, pipeline,
-              adoption, requests, adoption_customer, adoption_va, cortex_netomi, welcome]
+              adoption, requests, adoption_customer, adoption_va, cortex_netomi, welcome, environment_promotion]
 
 
 def main():

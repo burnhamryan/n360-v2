@@ -65,3 +65,11 @@ SELECT snapshot_date, bot_id, env_product_type, ep_on
 FROM {db}.va_config_snapshot
 WHERE (env_product_type IS NULL) != (ep_on IS NULL)
    OR (env_product_type IS NOT NULL AND ep_on != toUInt8(env_product_type != 'STATIC_ENV'));
+
+-- check: studio_ep_matches_env_type
+-- Environment Promotion across Studio (7 Dec 2026): the same rule as ep_matches_env_type, on va_ep (empty when the
+-- export has no ep_vas.csv, so the check passes).
+SELECT region, bot_id, env_product_type, ep_on
+FROM {db}.va_ep
+WHERE (env_product_type IS NULL) != (ep_on IS NULL)
+   OR (env_product_type IS NOT NULL AND ep_on != toUInt8(env_product_type != 'STATIC_ENV'));
