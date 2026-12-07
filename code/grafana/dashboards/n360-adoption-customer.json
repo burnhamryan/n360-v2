@@ -41,7 +41,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "n360-clickhouse"
       },
-      "description": "The customer's features adopted (of the six), the conversations that ran at least one playbook and the share handed off from within one, and the next feature to move to (V8 / V9, Cortex, Recipes, then the rest). Newest read of the Adoption detail tables (docs/25): the pipeline replaces them whole each night, so these are the 31-day window to the data-through day, not the dashboard's time range.\n\n**Source:** n360.v_customer_adoption  \n**Filter:** Customer  \n**Window:** the 31 days to the data-through day",
+      "description": "The customer's features adopted (of the six), the conversations that ran at least one playbook and the share handed off from within one, the next feature to move to (V8 / V9, Cortex, Recipes, then the rest), and its VAs on Environment Promotion. Newest read of the Adoption detail tables (docs/25): the pipeline replaces them whole each night, so these are the 31-day window to the data-through day, not the dashboard's time range. Environment Promotion (decided 7 Dec 2026): a VA is on it when the studio's environment product type reads anything other than static; a VA whose type was not read shows \"Not reported yet\", never \"Not on EP\". It sits beside the target features and is not one of them (not in \"3 or more\"). Counts of VAs and customers only.\n\n**Source:** n360.v_customer_adoption, n360.v_customer_ep  \n**Filter:** Customer  \n**Window:** the 31 days to the data-through day",
       "gridPos": {
         "x": 0,
         "y": 0,
@@ -57,7 +57,7 @@
           "editorType": "sql",
           "queryType": "table",
           "format": 1,
-          "rawSql": "SELECT if(count() = 0, NULL, concat(any(a.display_name), ': ', toString(any(c.features_adopted)), ' of 6 features \u00b7 ',\n                   'playbooks ran in ', if(any(c.conversations) IS NULL, NULL, if(any(c.conversations) >= 1000000, concat(toString(intDiv(any(c.conversations), 1000000)), ',', leftPad(toString(intDiv(any(c.conversations), 1000) % 1000), 3, '0'), ',', leftPad(toString(any(c.conversations) % 1000), 3, '0')), if(any(c.conversations) >= 1000, concat(toString(intDiv(any(c.conversations), 1000)), ',', leftPad(toString(any(c.conversations) % 1000), 3, '0')), toString(any(c.conversations))))), ' conversations in 31 days, ',\n                   toString(round(any(c.handoff_pct))), '% handed off \u00b7 ',\n                   if(any(c.next_feature) = '', 'every feature adopted', concat('next step: ', any(c.next_feature))))) AS sentence\n        FROM n360.v_customer_adoption AS c INNER JOIN n360.account AS a ON a.account = c.account WHERE c.account IN (${account:singlequote})",
+          "rawSql": "SELECT if(count() = 0, NULL, concat(any(a.display_name), ': ', toString(any(c.features_adopted)), ' of 6 features \u00b7 ',\n                   'playbooks ran in ', if(any(c.conversations) IS NULL, NULL, if(any(c.conversations) >= 1000000, concat(toString(intDiv(any(c.conversations), 1000000)), ',', leftPad(toString(intDiv(any(c.conversations), 1000) % 1000), 3, '0'), ',', leftPad(toString(any(c.conversations) % 1000), 3, '0')), if(any(c.conversations) >= 1000, concat(toString(intDiv(any(c.conversations), 1000)), ',', leftPad(toString(any(c.conversations) % 1000), 3, '0')), toString(any(c.conversations))))), ' conversations in 31 days, ',\n                   toString(round(any(c.handoff_pct))), '% handed off \u00b7 ',\n                   if(any(c.next_feature) = '', 'every feature adopted', concat('next step: ', any(c.next_feature))),\n                   ' \u00b7 Environment Promotion: ', ifNull(any(ep.ep_status), 'not reported yet'))) AS sentence\n        FROM n360.v_customer_adoption AS c INNER JOIN n360.account AS a ON a.account = c.account\n        LEFT JOIN n360.v_customer_ep AS ep ON ep.account = c.account WHERE c.account IN (${account:singlequote})",
           "refId": "A"
         }
       ],
@@ -395,7 +395,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "n360-clickhouse"
       },
-      "description": "Each VA against the six features: green adopted, amber partly, light grey not yet, grey not reported. Hover a heading for what adopted means; the evidence behind each cell is in the table below. Click a VA for its playbooks and configuration. Newest read of the Adoption detail tables (docs/25): the pipeline replaces them whole each night, so these are the 31-day window to the data-through day, not the dashboard's time range.\n\n**Source:** n360.v_va_feature_adoption  \n**Filter:** Customer  \n**Window:** the newest read",
+      "description": "Each VA against the six features: green adopted, amber partly, light grey not yet, grey not reported. Hover a heading for what adopted means; the evidence behind each cell is in the table below. Click a VA for its playbooks and configuration. Environment Promotion, last column, is beside the six and not one of them. Newest read of the Adoption detail tables (docs/25): the pipeline replaces them whole each night, so these are the 31-day window to the data-through day, not the dashboard's time range. Environment Promotion (decided 7 Dec 2026): a VA is on it when the studio's environment product type reads anything other than static; a VA whose type was not read shows \"Not reported yet\", never \"Not on EP\". It sits beside the target features and is not one of them (not in \"3 or more\"). Counts of VAs and customers only.\n\n**Source:** n360.v_va_feature_adoption, n360.v_va_ep  \n**Filter:** Customer  \n**Window:** the newest read",
       "gridPos": {
         "x": 0,
         "y": 8,
@@ -411,7 +411,7 @@
           "editorType": "sql",
           "queryType": "table",
           "format": 1,
-          "rawSql": "SELECT f.va AS VA, any(f.region) AS Region, countIf(f.state = 'adopted') AS `Adopted, of 6`, anyIf(concat(f.state, '|', f.value), f.feature = 'Cortex') AS `Cortex`,\n               anyIf(concat(f.state, '|', f.value), f.feature = 'Test / playbook validation') AS `Testing`,\n               anyIf(concat(f.state, '|', f.value), f.feature = 'Calibration') AS `Calibration`,\n               anyIf(concat(f.state, '|', f.value), f.feature = 'V8 / V9') AS `V8 / V9`,\n               anyIf(concat(f.state, '|', f.value), f.feature = 'Action-oriented recipes') AS `Recipes`,\n               anyIf(concat(f.state, '|', f.value), f.feature = 'Explorer') AS `Explorer`,\n               toString(f.bot_id) AS bot, any(f.account) AS acct\n        FROM n360.v_va_feature_adoption AS f WHERE f.account IN (${account:singlequote}) GROUP BY f.va, f.bot_id ORDER BY `Adopted, of 6` DESC, VA",
+          "rawSql": "SELECT f.va AS VA, any(f.region) AS Region, countIf(f.state = 'adopted') AS `Adopted, of 6`, anyIf(concat(f.state, '|', f.value), f.feature = 'Cortex') AS `Cortex`,\n               anyIf(concat(f.state, '|', f.value), f.feature = 'Test / playbook validation') AS `Testing`,\n               anyIf(concat(f.state, '|', f.value), f.feature = 'Calibration') AS `Calibration`,\n               anyIf(concat(f.state, '|', f.value), f.feature = 'V8 / V9') AS `V8 / V9`,\n               anyIf(concat(f.state, '|', f.value), f.feature = 'Action-oriented recipes') AS `Recipes`,\n               anyIf(concat(f.state, '|', f.value), f.feature = 'Explorer') AS `Explorer`,\n               any(ep.ep_status) AS `Environment Promotion`, toString(f.bot_id) AS bot, any(f.account) AS acct\n        FROM n360.v_va_feature_adoption AS f LEFT JOIN n360.v_va_ep AS ep ON ep.bot_id = f.bot_id\n        WHERE f.account IN (${account:singlequote}) GROUP BY f.va, f.bot_id ORDER BY `Adopted, of 6` DESC, VA",
           "refId": "A"
         }
       ],
@@ -1005,6 +1005,58 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "Environment Promotion"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "On EP": {
+                        "text": "On EP",
+                        "color": "#76C893",
+                        "index": 0
+                      },
+                      "Not on EP": {
+                        "text": "Not on EP",
+                        "color": "#D3D3D3",
+                        "index": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "Not reported yet",
+                        "color": "#B4B4B4",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "Adopted, of 6"
             },
             "properties": [
@@ -1066,6 +1118,18 @@
               {
                 "id": "custom.width",
                 "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Environment Promotion"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 180
               }
             ]
           },
@@ -2068,7 +2132,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "n360-clickhouse"
       },
-      "description": "Per VA, the v1.1 configuration table: engine and playbooks, legacy intents left, idle playbooks, calibration, Behavior Validation and test runs, recipes live and their write actions, MCP servers (live, set up but not live, names) and supervisory rules (live, default). Newest read of the Adoption detail tables (docs/25): the pipeline replaces them whole each night, so these are the 31-day window to the data-through day, not the dashboard's time range.\n\n**Source:** n360.va_adoption  \n**Filter:** Customer  \n**Window:** the newest read",
+      "description": "Per VA, the v1.1 configuration table: engine and playbooks, legacy intents left, idle playbooks, calibration, Behavior Validation and test runs, recipes live and their write actions, MCP servers (live, set up but not live, names), supervisory rules (live, default) and Environment Promotion. Newest read of the Adoption detail tables (docs/25): the pipeline replaces them whole each night, so these are the 31-day window to the data-through day, not the dashboard's time range. Environment Promotion (decided 7 Dec 2026): a VA is on it when the studio's environment product type reads anything other than static; a VA whose type was not read shows \"Not reported yet\", never \"Not on EP\". It sits beside the target features and is not one of them (not in \"3 or more\"). Counts of VAs and customers only.\n\n**Source:** n360.va_adoption  \n**Filter:** Customer  \n**Window:** the newest read",
       "gridPos": {
         "x": 0,
         "y": 59,
@@ -2084,7 +2148,7 @@
           "editorType": "sql",
           "queryType": "table",
           "format": 1,
-          "rawSql": "SELECT va AS VA, engine_version AS Engine, playbooks_live AS `Playbooks live`, legacy_intents AS `Legacy intents`,\n               idle_playbooks AS Idle,\n               concat(toString(ifNull(calibration_runs, 0)), if(calibration_runs = 1, ' run, ', ' runs, '),\n                      toString(ifNull(calibration_completed, 0)), ' completed') AS Calibration,\n               concat(toString(toDayOfMonth(calibration_last)), ' ', formatDateTime(calibration_last, '%b %Y')) AS `Last calibrated`, ifNull(behavior_validation, 'not set') AS `Behavior Validation`,\n               test_runs AS `Test runs`, concat(toString(ifNull(recipes_production, 0)), ' of ', toString(ifNull(recipes, 0)), ' live') AS Recipes,\n               recipe_actions AS `Write actions`,\n               concat(toString(ifNull(mcp_live, 0)), ' live', if(ifNull(mcp_not_live, 0) > 0, concat(', ', toString(mcp_not_live), ' set up, not live'), '')) AS `MCP servers`,\n               mcp_names AS `MCP names`,\n               concat(toString(ifNull(supervisory_live, 0)), ' live, ', toString(ifNull(supervisory_default, 0)), ' default') AS `Supervisory rules`,\n               supervisory_names AS `Rule names`, toString(bot_id) AS bot, account\n        FROM n360.va_adoption WHERE account IN (${account:singlequote}) ORDER BY VA",
+          "rawSql": "SELECT va AS VA, engine_version AS Engine, playbooks_live AS `Playbooks live`, legacy_intents AS `Legacy intents`,\n               idle_playbooks AS Idle,\n               concat(toString(ifNull(calibration_runs, 0)), if(calibration_runs = 1, ' run, ', ' runs, '),\n                      toString(ifNull(calibration_completed, 0)), ' completed') AS Calibration,\n               concat(toString(toDayOfMonth(calibration_last)), ' ', formatDateTime(calibration_last, '%b %Y')) AS `Last calibrated`, ifNull(behavior_validation, 'not set') AS `Behavior Validation`,\n               test_runs AS `Test runs`, concat(toString(ifNull(recipes_production, 0)), ' of ', toString(ifNull(recipes, 0)), ' live') AS Recipes,\n               recipe_actions AS `Write actions`,\n               concat(toString(ifNull(mcp_live, 0)), ' live', if(ifNull(mcp_not_live, 0) > 0, concat(', ', toString(mcp_not_live), ' set up, not live'), '')) AS `MCP servers`,\n               mcp_names AS `MCP names`,\n               concat(toString(ifNull(supervisory_live, 0)), ' live, ', toString(ifNull(supervisory_default, 0)), ' default') AS `Supervisory rules`,\n               supervisory_names AS `Rule names`,\n               multiIf(ep_on IS NULL, NULL, ep_on = 1, 'On EP', 'Not on EP') AS `Environment Promotion`,\n               toString(bot_id) AS bot, account\n        FROM n360.va_adoption WHERE account IN (${account:singlequote}) ORDER BY VA",
           "refId": "A"
         }
       ],
@@ -2152,6 +2216,58 @@
                 "id": "custom.cellOptions",
                 "value": {
                   "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Environment Promotion"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "On EP": {
+                        "text": "On EP",
+                        "color": "#76C893",
+                        "index": 0
+                      },
+                      "Not on EP": {
+                        "text": "Not on EP",
+                        "color": "#D3D3D3",
+                        "index": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "Not reported yet",
+                        "color": "#B4B4B4",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
                 }
               },
               {

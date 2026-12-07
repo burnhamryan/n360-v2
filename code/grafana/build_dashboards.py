@@ -1985,7 +1985,7 @@ def adoption():
                        c.containment_change_pts <= -1, concat('▼ ', toString(abs(c.containment_change_pts))), '● steady') AS Change,
                concat('/d/n360-va?var-account=', c.account, '&var-va=', toString(c.bot_id)) AS drill
         FROM n360.v_va_change AS c INNER JOIN n360.account AS a ON a.account = c.account
-        WHERE c.{ACCT} AND c.containment_30 IS NOT NULL ORDER BY Channel, `Last 30 days`""", 0, 84, 12, 9,
+        WHERE c.{ACCT} AND c.containment_30 IS NOT NULL ORDER BY Channel, `Last 30 days`""", 0, 84, 24, 9,
         describe('Containment per VA, grouped by channel (never one number across channels), last 30 days against the 30 '
                  'before; the change is in points (▼ down, ▲ up). VAs without handoff data are on the Containment '
                  'dashboard.', 'n360.v_va_change', 'Customer; VAs with handoff data', 'the 60 days to the data-through day'),
@@ -1999,21 +1999,90 @@ def adoption():
     cols5 = ',\n               '.join(f"anyIf(if(f.used IS NULL, NULL, if(f.used, 'Used', 'Not used')), f.feature = '{x}') AS `{x}`"
                                      for x in feats)
     p.append(panel(20, 'Target features used (the risk model\'s list)', 'table', f"""
-        SELECT a.display_name AS Customer, {cols5}, a.account AS account
+        SELECT a.display_name AS Customer, {cols5}, any(ep.ep_status) AS `Environment Promotion`, a.account AS account
         FROM n360.account AS a INNER JOIN n360.v_feature_use AS f ON f.account = a.account
-        WHERE a.{ACCT} GROUP BY a.display_name, a.account ORDER BY Customer""", 12, 84, 12, 9,
+        LEFT JOIN n360.v_customer_ep AS ep ON ep.account = a.account
+        WHERE a.{ACCT} GROUP BY a.display_name, a.account ORDER BY Customer""", 0, 103, 24, 9,
         describe('The five target features the risk model and the Overview count ("customers using 3+ target features"): '
-                 'used in the last 30 days (green) or not (light grey); "Not reported yet" where the source has no rows.',
-                 'n360.v_feature_use', 'Customer', 'the 30 days to the data-through day'),
-        field=field_config([hidden('account'),
+                 'used in the last 30 days (green) or not (light grey); "Not reported yet" where the source has no rows. '
+                 'Environment Promotion, last column: VAs on it of the customer\'s VAs ("Not on EP" when none). '
+                 + EP_NOTE, 'n360.v_feature_use, n360.v_customer_ep', 'Customer', 'the 30 days to the data-through day; '
+                 'Environment Promotion: the newest read'),
+        field=field_config([hidden('account'), ep_customer_cell(),
                             *[coloured(x, {'Used': ('Used', 'green'), 'Not used': ('Not used', 'grey_light')}, 'color-background')
                               for x in feats],
-                            width('Customer', 140), with_links('Customer', drill(UID['customer'], 'account', 'account', 'Open customer'))]),
+                            width('Customer', 170), width('Environment Promotion', 190),
+                            with_links('Customer', drill(UID['customer'], 'account', 'account', 'Open customer'))]),
         options={'cellHeight': 'sm'}))
     p.append(cortex_split_by_customer(21, 0, 93, 12, 10))
     p.append(executions_by_builder(22, 12, 93, 12, 10))
+    p.extend(ep_portfolio(112))
     return dashboard(UID['adoption'], 'N360 · Adoption', p, [var_account()],
                      [back_link(), {**back_link(('n360-cortex', 'Cortex by Netomians')), 'title': 'Cortex by Netomians'}])
+
+
+EP_NOTE = ('Environment Promotion (decided 7 Dec 2026): a VA is on it when the studio\'s environment product type reads '
+           'anything other than static; a VA whose type was not read shows "Not reported yet", never "Not on EP". It sits '
+           'beside the target features and is not one of them (not in "3 or more"). Counts of VAs and customers only.')
+EP_HISTORY = (' History is today\'s rule applied to the type stored with each weekly read, not what a page showed at '
+              'the time; a read without the type is skipped, never taken as "Not on EP".')
+
+
+def ep_va_cell(column='Environment Promotion'):
+    """A VA's Environment Promotion: green on, light grey off, grey not read."""
+    return coloured(column, {'On EP': ('On EP', 'green'), 'Not on EP': ('Not on EP', 'grey_light')}, 'color-background')
+
+
+def ep_customer_cell(column='Environment Promotion'):
+    """A customer's Environment Promotion: "k of n VAs" green, "Not on EP" light grey, not read grey."""
+    return override(column, ('mappings', label_colours({'Not on EP': ('Not on EP', 'grey_light')}) + [
+        {'type': 'regex', 'options': {'pattern': '^(\\d+ of \\d+ VAs?)$', 'result': {'text': '$1', 'color': COLOUR['green'], 'index': 1}}},
+        empty_grey()]), ('custom.cellOptions', {'type': 'color-background'}), ('color', {'mode': 'fixed', 'fixedColor': COLOUR['none']}))
+
+
+def ep_portfolio(y):
+    """Environment Promotion across the customers: VAs on it, customers with one on it, weekly, and every change."""
+    return [
+        single_tile(23, 'VAs on EP', f"""
+            SELECT if(countIf(ep_on IS NOT NULL) = 0, NULL, concat(toString(countIf(ep_on = 1)), ' of ', toString(count()))) AS `VAs`
+            FROM n360.va_adoption WHERE {ACCT}""", 0, y, 
+            describe('VAs on Environment Promotion, of every VA in the newest read (the customer filter applies). ' + EP_NOTE,
+                     'n360.va_adoption', 'Customer', 'the newest read'),
+            w=6, h=4, field=plain(field_config(noValue=NOT_READ))),
+        single_tile(24, 'Customers with ≥1 VA on EP', f"""
+            SELECT if(sum(vas_read) = 0, NULL, countIf(vas_on_ep > 0)) AS `customers` FROM n360.v_customer_ep WHERE {ACCT}""",
+            6, y, describe('Customers with at least one VA on Environment Promotion in the newest read. ' + EP_NOTE,
+                           'n360.v_customer_ep (n360.va_adoption)', 'Customer', 'the newest read'), w=6, h=4),
+        {**panel(25, 'VAs on Environment Promotion, weekly', 'timeseries', f"""
+            SELECT toDateTime(snapshot_date) AS time, toUInt64(countIf(ep_on = 1)) AS `VAs on EP`
+            FROM n360.va_config_snapshot WHERE {ACCT} GROUP BY time HAVING countIf(ep_on IS NOT NULL) > 0 ORDER BY time""",
+            12, y, 12, 9,
+            describe('VAs on Environment Promotion at each weekly configuration read. ' + EP_NOTE + EP_HISTORY,
+                     'n360.va_config_snapshot', 'Customer', 'weekly reads, the last 26 weeks'),
+            fmt='timeseries',
+            field=field_config(decimals=0, min=0, color={'mode': 'fixed', 'fixedColor': COLOUR['series']},
+                               custom={'drawStyle': 'line', 'lineWidth': 2, 'showPoints': 'always', 'pointSize': 6,
+                                       'lineInterpolation': 'stepAfter', 'spanNulls': False}),
+            options={'legend': {'showLegend': False, 'displayMode': 'list', 'placement': 'bottom'},
+                     'tooltip': {'mode': 'single', 'sort': 'none'}}, may_be_empty='no weekly read with the type yet'),
+         'timeFrom': '182d'},
+        panel(26, 'Environment Promotion changes', 'table', f"""
+            SELECT {date_sql('e.snapshot_date')} AS `Read on`, a.display_name AS Customer, {VA_LABEL} AS VA,
+                   concat(if(e.prev_ep = 1, 'On EP', 'Not on EP'), ' → ', if(e.ep_on = 1, 'On EP', 'Not on EP')) AS Change,
+                   concat('/d/{ADOPT_VA[0]}?var-account=', e.account, '&var-va=', toString(e.bot_id)) AS drill
+            FROM n360.v_ep_change AS e INNER JOIN n360.va AS v ON v.bot_id = e.bot_id
+            INNER JOIN n360.account AS a ON a.account = e.account
+            WHERE e.{ACCT} ORDER BY e.snapshot_date DESC, Customer, VA""", 0, y + 4, 12, 5,
+            describe('VAs whose Environment Promotion changed between two consecutive weekly reads that carried the type, '
+                     'newest first. ' + EP_NOTE + EP_HISTORY, 'n360.v_ep_change (n360.va_config_snapshot)', 'Customer',
+                     'every weekly read'),
+            field=field_config([hidden('drill'), width('Read on', 105), width('Customer', 130),
+                                override('Change', ('mappings', [
+                                    {'type': 'regex', 'options': {'pattern': '.*→ On EP$', 'result': {'color': COLOUR['green'], 'index': 0}}}]),
+                                    ('custom.cellOptions', {'type': 'color-text'}), ('color', {'mode': 'fixed', 'fixedColor': COLOUR['none']})),
+                                with_links('VA', path_link('drill', 'Open this VA\'s adoption'))], noValue='No change in any read'),
+            options={'cellHeight': 'sm'}, may_be_empty='no VA changed'),
+    ]
 
 
 def amber_cell(column):
@@ -2029,11 +2098,14 @@ def adoption_customer():
         SELECT if(count() = 0, NULL, concat(any(a.display_name), ': ', toString(any(c.features_adopted)), ' of 6 features · ',
                    'playbooks ran in ', {num_sql('any(c.conversations)')}, ' conversations in 31 days, ',
                    toString(round(any(c.handoff_pct))), '% handed off · ',
-                   if(any(c.next_feature) = '', 'every feature adopted', concat('next step: ', any(c.next_feature))))) AS sentence
-        FROM n360.v_customer_adoption AS c INNER JOIN n360.account AS a ON a.account = c.account WHERE c.{ACCT}""",
+                   if(any(c.next_feature) = '', 'every feature adopted', concat('next step: ', any(c.next_feature))),
+                   ' · Environment Promotion: ', ifNull(any(ep.ep_status), 'not reported yet'))) AS sentence
+        FROM n360.v_customer_adoption AS c INNER JOIN n360.account AS a ON a.account = c.account
+        LEFT JOIN n360.v_customer_ep AS ep ON ep.account = c.account WHERE c.{ACCT}""",
         describe('The customer\'s features adopted (of the six), the conversations that ran at least one playbook and the '
-                 'share handed off from within one, and the next feature to move to (V8 / V9, Cortex, Recipes, then the rest). ' + ADOPT_NOTE,
-                 'n360.v_customer_adoption', 'Customer', 'the 31 days to the data-through day'))
+                 'share handed off from within one, the next feature to move to (V8 / V9, Cortex, Recipes, then the rest), '
+                 'and its VAs on Environment Promotion. ' + ADOPT_NOTE + ' ' + EP_NOTE,
+                 'n360.v_customer_adoption, n360.v_customer_ep', 'Customer', 'the 31 days to the data-through day'))
     p.append(single_tile(3, 'Playbook executions, 31 days', f"""
         SELECT if(count() = 0, NULL, sum(executions)) AS `across every V8 playbook` FROM n360.va_adoption WHERE {ACCT}""", 0, 3,
         describe('Playbook executions on V8 VAs in the 31 days to the data-through day. ' + ADOPT_NOTE,
@@ -2055,13 +2127,16 @@ def adoption_customer():
     cols = ',\n               '.join(f"anyIf(concat(f.state, '|', f.value), f.feature = '{name}') AS `{col}`" for col, name, _ in FEATURES)
     p.append(panel(7, 'Six features, VA by VA', 'table', f"""
         SELECT f.va AS VA, any(f.region) AS Region, countIf(f.state = 'adopted') AS `Adopted, of 6`, {cols},
-               toString(f.bot_id) AS bot, any(f.account) AS acct
-        FROM n360.v_va_feature_adoption AS f WHERE f.{ACCT} GROUP BY f.va, f.bot_id ORDER BY `Adopted, of 6` DESC, VA""", 0, 8, 24, 6,
+               any(ep.ep_status) AS `Environment Promotion`, toString(f.bot_id) AS bot, any(f.account) AS acct
+        FROM n360.v_va_feature_adoption AS f LEFT JOIN n360.v_va_ep AS ep ON ep.bot_id = f.bot_id
+        WHERE f.{ACCT} GROUP BY f.va, f.bot_id ORDER BY `Adopted, of 6` DESC, VA""", 0, 8, 24, 6,
         describe('Each VA against the six features: green adopted, amber partly, light grey not yet, grey not reported. '
                  'Hover a heading for what adopted means; the evidence behind each cell is in the table below. Click a VA '
-                 'for its playbooks and configuration. ' + ADOPT_NOTE, 'n360.v_va_feature_adoption', 'Customer', 'the newest read'),
-        field=field_config([hidden('bot'), hidden('acct'), *adopt_cells([(c, m) for c, _, m in FEATURES]),
+                 'for its playbooks and configuration. Environment Promotion, last column, is beside the six and not one of '
+                 'them. ' + ADOPT_NOTE + ' ' + EP_NOTE, 'n360.v_va_feature_adoption, n360.v_va_ep', 'Customer', 'the newest read'),
+        field=field_config([hidden('bot'), hidden('acct'), *adopt_cells([(c, m) for c, _, m in FEATURES]), ep_va_cell(),
                             gauge_cell('Adopted, of 6', 6), width('VA', 170), width('Region', 70), width('Adopted, of 6', 120),
+                            width('Environment Promotion', 180),
                             with_links('VA', {'title': 'Open this VA\'s adoption', 'url': f"/d/{ADOPT_VA[0]}?var-account=${{__data.fields.acct}}&var-va=${{__data.fields.bot}}&${{__url_time_range}}"},
                                        {'title': 'Open the VA page (traffic, anomalies)', 'url': "/d/n360-va?var-account=${__data.fields.acct}&var-va=${__data.fields.bot}&${__url_time_range}"})]),
         options={'cellHeight': 'md'}))
@@ -2183,13 +2258,15 @@ def config_table(pid, where, x, y, filter_text, h=8):
                concat(toString(ifNull(mcp_live, 0)), ' live', if(ifNull(mcp_not_live, 0) > 0, concat(', ', toString(mcp_not_live), ' set up, not live'), '')) AS `MCP servers`,
                mcp_names AS `MCP names`,
                concat(toString(ifNull(supervisory_live, 0)), ' live, ', toString(ifNull(supervisory_default, 0)), ' default') AS `Supervisory rules`,
-               supervisory_names AS `Rule names`, toString(bot_id) AS bot, account
+               supervisory_names AS `Rule names`,
+               multiIf(ep_on IS NULL, NULL, ep_on = 1, 'On EP', 'Not on EP') AS `Environment Promotion`,
+               toString(bot_id) AS bot, account
         FROM n360.va_adoption WHERE {where} ORDER BY VA""", x, y, 24, h,
         describe('Per VA, the v1.1 configuration table: engine and playbooks, legacy intents left, idle playbooks, '
                  'calibration, Behavior Validation and test runs, recipes live and their write actions, MCP servers (live, '
-                 'set up but not live, names) and supervisory rules (live, default). ' + ADOPT_NOTE,
-                 'n360.va_adoption', filter_text, 'the newest read'),
-        field=field_config([hidden('bot'), hidden('account'), amber_cell('Idle'),
+                 'set up but not live, names), supervisory rules (live, default) and Environment Promotion. ' + ADOPT_NOTE
+                 + ' ' + EP_NOTE, 'n360.va_adoption', filter_text, 'the newest read'),
+        field=field_config([hidden('bot'), hidden('account'), amber_cell('Idle'), ep_va_cell(),
                             coloured('Behavior Validation', {'enabled': ('Enabled', 'green'), 'off': ('Off', 'amber'),
                                                              'not set': ('Not set', 'grey_light')}),
                             width('VA', 130), width('MCP names', 150), width('Rule names', 130),
@@ -2307,6 +2384,25 @@ def adoption_va():
                  'legend': {'showLegend': False, 'displayMode': 'list', 'placement': 'bottom'},
                  'tooltip': {'mode': 'single', 'sort': 'none'}}, may_be_empty='no configuration read'))
     p.append(config_table(19, ONE_VA, 0, 50, 'VA', h=4))
+    for q in p:                          # Environment Promotion row (y 12, h 4) under the six feature chips
+        if q['gridPos']['y'] >= 12:
+            q['gridPos']['y'] += 4
+    p.append(panel(20, 'Environment Promotion', 'stat', f"""
+        SELECT ep_status AS v FROM n360.v_va_ep WHERE {ONE_VA}""", 0, 12, 6, 4,
+        describe('Whether this VA is on Environment Promotion in the newest read. ' + EP_NOTE, 'n360.v_va_ep (n360.va_adoption)',
+                 'VA', 'the newest read'),
+        field=field_config(mappings=label_colours({'On EP': ('On EP', 'green'), 'Not on EP': ('Not on EP', 'grey_light')}) + [empty_grey()],
+                           color={'mode': 'fixed', 'fixedColor': COLOUR['grey']}),
+        options={'reduceOptions': {'calcs': ['lastNotNull'], 'fields': '/.*/'}, 'textMode': 'value', 'colorMode': 'background',
+                 'graphMode': 'none', 'justifyMode': 'center', 'text': {'valueSize': 18}}))
+    p.append(panel(21, 'Environment Promotion changes on this VA', 'table', f"""
+        SELECT {date_sql('snapshot_date')} AS `Read on`, {date_sql('prev_date')} AS `Read before`,
+               concat(if(prev_ep = 1, 'On EP', 'Not on EP'), ' → ', if(ep_on = 1, 'On EP', 'Not on EP')) AS Change
+        FROM n360.v_ep_change WHERE {ONE_VA} ORDER BY snapshot_date DESC""", 6, 12, 18, 4,
+        describe('Each time this VA\'s Environment Promotion changed between two weekly reads that carried the type, newest '
+                 'first. ' + EP_NOTE + EP_HISTORY, 'n360.v_ep_change (n360.va_config_snapshot)', 'VA', 'every weekly read'),
+        field=field_config([width('Read on', 110), width('Read before', 110)], noValue='No change in any read'),
+        options={'cellHeight': 'sm'}, may_be_empty='this VA never changed'))
     return dashboard(ADOPT_VA[0], 'N360 · VA adoption', p, [var_one_account(), var_va()],
                      [back_link(ADOPT_CUSTOMER, keep_vars=True), back_link(('n360-va', 'VA'), keep_vars=True),
                       back_link(('n360-adoption', 'Adoption'))])

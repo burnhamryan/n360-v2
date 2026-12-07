@@ -1,3 +1,27 @@
+# CHANGES · 7 Dec 2026 · Environment Promotion (N360-119)
+
+Whether each VA is on Environment Promotion (EP), on the Adoption pages. Rule: on EP when the studio's
+`env_product_type` is anything other than `STATIC_ENV`; not read is empty ("Not reported yet"), never "Not on EP".
+EP sits beside the target features and is not counted in "3 or more".
+
+- **Schema.** `va_config_snapshot` gains `env_product_type` and `ep_on`; `va_adoption` gains `ep_on`. All Nullable,
+  so a night exported before the export writes them still loads (they read empty). `ALTER ... ADD COLUMN IF NOT
+  EXISTS` adds them to a live database. Views `v_va_ep`, `v_customer_ep`, `v_ep_change`.
+- **Check.** `ep_matches_env_type` (the 9th) refuses a night where `ep_on` disagrees with the type.
+- **Adoption.** "Environment Promotion" column after Supervisory rules in Target features used ("k of n VAs" /
+  "Not on EP" / "Not reported yet"); a new bottom section: VAs on EP (x of all VAs), customers with ≥1 VA on EP,
+  VAs on EP per weekly read, and every change between consecutive reads (from → to). Containment by channel and
+  Target features used are now full width (the EP column did not fit half width).
+- **Customer adoption.** EP in the sentence and a column in Six features, VA by VA; per VA in the configuration table.
+- **VA adoption.** An EP chip under the six feature chips, and this VA's EP changes; the panels below move down 4.
+- **Synthetic.** Harbor Chat turns on, Bluebird Web turns off, Willow Chat turns on across an unread week, Atlas
+  Help reads a third value (on EP: the rule is `!= 'STATIC_ENV'`), Maple Voice is never read. Tests in `test_views.py`.
+- **Proved.** An export without the fields loads (exit 0) on chdb and on a 25.8 server whose tables predate the
+  columns; a night with a mismatched row is refused (exit 3). Both CI modes pass on 25.8.
+- **Fixed on the way (CI was red on main since 2 Dec).** Synthetic Salesforce tasks had no `CompletedDateTime`, which
+  the reader uses for a task's date since the live switch, so no task counted as contact and Kestrel read "risk"
+  instead of "watch". The synthetic tasks now carry it.
+
 # CHANGES · 27 Nov 2026 · Join memory checked on 25.8 at real volume
 
 `join_algorithm=hash` (in `code/clickhouse/query_limits.xml` since #24) is confirmed on ClickHouse 25.8 with synthetic

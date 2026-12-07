@@ -57,3 +57,11 @@ SELECT t FROM (
     UNION ALL SELECT 'line_day', count() FROM {db}.line_day
     UNION ALL SELECT 'contract_line', count() FROM {db}.contract_line
 ) WHERE n = 0;
+
+-- check: ep_matches_env_type
+-- Environment Promotion (7 Dec 2026): ep_on is 1 exactly when env_product_type is read and not 'STATIC_ENV', 0 when
+-- it is 'STATIC_ENV', and NULL only when env_product_type is NULL (not read). Never tests = 'DYNAMIC_ENV'.
+SELECT snapshot_date, bot_id, env_product_type, ep_on
+FROM {db}.va_config_snapshot
+WHERE (env_product_type IS NULL) != (ep_on IS NULL)
+   OR (env_product_type IS NOT NULL AND ep_on != toUInt8(env_product_type != 'STATIC_ENV'));

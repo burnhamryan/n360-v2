@@ -106,13 +106,13 @@ def main():
             while d > last - dt.timedelta(365):
                 tid = sid('00T', name, str(i))
                 rec['Task'].append({'attributes': attrs('Task', tid), 'Id': tid, 'AccountId': acc,
-                                    'ActivityDate': d.isoformat(), 'Type': 'Call', 'TaskSubtype': 'Call' if i % 3 else 'Email',
+                                    'ActivityDate': d.isoformat(), 'CompletedDateTime': f'{d.isoformat()}T15:00:00.000+0000', 'Type': 'Call', 'TaskSubtype': 'Call' if i % 3 else 'Email',
                                     'Subject': '[SYNTHETIC] check-in', 'Status': 'Completed', 'Owner': {'Name': owner},
                                     'IsClosed': True})
                 d -= dt.timedelta(14 + R.randint(-3, 3)); i += 1
             tid = sid('00T', name, 'open')   # an open, future task: not contact
             rec['Task'].append({'attributes': attrs('Task', tid), 'Id': tid, 'AccountId': acc,
-                                'ActivityDate': (last + dt.timedelta(10)).isoformat(), 'Type': 'Call', 'TaskSubtype': 'Task',
+                                'ActivityDate': (last + dt.timedelta(10)).isoformat(), 'CompletedDateTime': None, 'Type': 'Call', 'TaskSubtype': 'Task',
                                 'Subject': '[SYNTHETIC] follow up', 'Status': 'Not Started', 'Owner': {'Name': owner},
                                 'IsClosed': False})
         if exec_ is not None:

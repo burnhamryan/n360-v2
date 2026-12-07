@@ -2389,7 +2389,7 @@
       "gridPos": {
         "x": 0,
         "y": 84,
-        "w": 12,
+        "w": 24,
         "h": 9
       },
       "targets": [
@@ -2574,11 +2574,11 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "n360-clickhouse"
       },
-      "description": "The five target features the risk model and the Overview count (\"customers using 3+ target features\"): used in the last 30 days (green) or not (light grey); \"Not reported yet\" where the source has no rows.\n\n**Source:** n360.v_feature_use  \n**Filter:** Customer  \n**Window:** the 30 days to the data-through day",
+      "description": "The five target features the risk model and the Overview count (\"customers using 3+ target features\"): used in the last 30 days (green) or not (light grey); \"Not reported yet\" where the source has no rows. Environment Promotion, last column: VAs on it of the customer's VAs (\"Not on EP\" when none). Environment Promotion (decided 7 Dec 2026): a VA is on it when the studio's environment product type reads anything other than static; a VA whose type was not read shows \"Not reported yet\", never \"Not on EP\". It sits beside the target features and is not one of them (not in \"3 or more\"). Counts of VAs and customers only.\n\n**Source:** n360.v_feature_use, n360.v_customer_ep  \n**Filter:** Customer  \n**Window:** the 30 days to the data-through day; Environment Promotion: the newest read",
       "gridPos": {
-        "x": 12,
-        "y": 84,
-        "w": 12,
+        "x": 0,
+        "y": 103,
+        "w": 24,
         "h": 9
       },
       "targets": [
@@ -2590,7 +2590,7 @@
           "editorType": "sql",
           "queryType": "table",
           "format": 1,
-          "rawSql": "SELECT a.display_name AS Customer, anyIf(if(f.used IS NULL, NULL, if(f.used, 'Used', 'Not used')), f.feature = 'V8 playbooks') AS `V8 playbooks`,\n               anyIf(if(f.used IS NULL, NULL, if(f.used, 'Used', 'Not used')), f.feature = 'Cortex') AS `Cortex`,\n               anyIf(if(f.used IS NULL, NULL, if(f.used, 'Used', 'Not used')), f.feature = 'Explorer') AS `Explorer`,\n               anyIf(if(f.used IS NULL, NULL, if(f.used, 'Used', 'Not used')), f.feature = 'MCP servers') AS `MCP servers`,\n               anyIf(if(f.used IS NULL, NULL, if(f.used, 'Used', 'Not used')), f.feature = 'Supervisory rules') AS `Supervisory rules`, a.account AS account\n        FROM n360.account AS a INNER JOIN n360.v_feature_use AS f ON f.account = a.account\n        WHERE a.account IN (${account:singlequote}) GROUP BY a.display_name, a.account ORDER BY Customer",
+          "rawSql": "SELECT a.display_name AS Customer, anyIf(if(f.used IS NULL, NULL, if(f.used, 'Used', 'Not used')), f.feature = 'V8 playbooks') AS `V8 playbooks`,\n               anyIf(if(f.used IS NULL, NULL, if(f.used, 'Used', 'Not used')), f.feature = 'Cortex') AS `Cortex`,\n               anyIf(if(f.used IS NULL, NULL, if(f.used, 'Used', 'Not used')), f.feature = 'Explorer') AS `Explorer`,\n               anyIf(if(f.used IS NULL, NULL, if(f.used, 'Used', 'Not used')), f.feature = 'MCP servers') AS `MCP servers`,\n               anyIf(if(f.used IS NULL, NULL, if(f.used, 'Used', 'Not used')), f.feature = 'Supervisory rules') AS `Supervisory rules`, any(ep.ep_status) AS `Environment Promotion`, a.account AS account\n        FROM n360.account AS a INNER JOIN n360.v_feature_use AS f ON f.account = a.account\n        LEFT JOIN n360.v_customer_ep AS ep ON ep.account = a.account\n        WHERE a.account IN (${account:singlequote}) GROUP BY a.display_name, a.account ORDER BY Customer",
           "refId": "A"
         }
       ],
@@ -2608,6 +2608,64 @@
               {
                 "id": "custom.hidden",
                 "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Environment Promotion"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Not on EP": {
+                        "text": "Not on EP",
+                        "color": "#D3D3D3",
+                        "index": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^(\\d+ of \\d+ VAs?)$",
+                      "result": {
+                        "text": "$1",
+                        "color": "#76C893",
+                        "index": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "Not reported yet",
+                        "color": "#B4B4B4",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
               }
             ]
           },
@@ -2879,7 +2937,19 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 140
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Environment Promotion"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
               }
             ]
           },
@@ -3101,6 +3171,309 @@
         }
       },
       "n360MayBeEmpty": "no playbook read"
+    },
+    {
+      "id": 23,
+      "title": "VAs on EP",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "n360-clickhouse"
+      },
+      "description": "VAs on Environment Promotion, of every VA in the newest read (the customer filter applies). Environment Promotion (decided 7 Dec 2026): a VA is on it when the studio's environment product type reads anything other than static; a VA whose type was not read shows \"Not reported yet\", never \"Not on EP\". It sits beside the target features and is not one of them (not in \"3 or more\"). Counts of VAs and customers only.\n\n**Source:** n360.va_adoption  \n**Filter:** Customer  \n**Window:** the newest read",
+      "gridPos": {
+        "x": 0,
+        "y": 112,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "n360-clickhouse"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT if(countIf(ep_on IS NOT NULL) = 0, NULL, concat(toString(countIf(ep_on = 1)), ' of ', toString(count()))) AS `VAs`\n            FROM n360.va_adoption WHERE account IN (${account:singlequote})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Not reported yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/"
+        },
+        "textMode": "value_and_name",
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 34
+        }
+      }
+    },
+    {
+      "id": 24,
+      "title": "Customers with \u22651 VA on EP",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "n360-clickhouse"
+      },
+      "description": "Customers with at least one VA on Environment Promotion in the newest read. Environment Promotion (decided 7 Dec 2026): a VA is on it when the studio's environment product type reads anything other than static; a VA whose type was not read shows \"Not reported yet\", never \"Not on EP\". It sits beside the target features and is not one of them (not in \"3 or more\"). Counts of VAs and customers only.\n\n**Source:** n360.v_customer_ep (n360.va_adoption)  \n**Filter:** Customer  \n**Window:** the newest read",
+      "gridPos": {
+        "x": 6,
+        "y": 112,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "n360-clickhouse"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT if(sum(vas_read) = 0, NULL, countIf(vas_on_ep > 0)) AS `customers` FROM n360.v_customer_ep WHERE account IN (${account:singlequote})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Not reported yet",
+          "unit": "locale",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/"
+        },
+        "textMode": "value_and_name",
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 34
+        }
+      }
+    },
+    {
+      "id": 25,
+      "title": "VAs on Environment Promotion, weekly",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "n360-clickhouse"
+      },
+      "description": "VAs on Environment Promotion at each weekly configuration read. Environment Promotion (decided 7 Dec 2026): a VA is on it when the studio's environment product type reads anything other than static; a VA whose type was not read shows \"Not reported yet\", never \"Not on EP\". It sits beside the target features and is not one of them (not in \"3 or more\"). Counts of VAs and customers only. History is today's rule applied to the type stored with each weekly read, not what a page showed at the time; a read without the type is skipped, never taken as \"Not on EP\".\n\n**Source:** n360.va_config_snapshot  \n**Filter:** Customer  \n**Window:** weekly reads, the last 26 weeks",
+      "gridPos": {
+        "x": 12,
+        "y": 112,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "n360-clickhouse"
+          },
+          "editorType": "sql",
+          "queryType": "timeseries",
+          "format": 0,
+          "rawSql": "SELECT toDateTime(snapshot_date) AS time, toUInt64(countIf(ep_on = 1)) AS `VAs on EP`\n            FROM n360.va_config_snapshot WHERE account IN (${account:singlequote}) GROUP BY time HAVING countIf(ep_on IS NOT NULL) > 0 ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Not reported yet",
+          "decimals": 0,
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#7F9CC0"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "showPoints": "always",
+            "pointSize": 6,
+            "lineInterpolation": "stepAfter",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "n360MayBeEmpty": "no weekly read with the type yet",
+      "timeFrom": "182d"
+    },
+    {
+      "id": 26,
+      "title": "Environment Promotion changes",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "n360-clickhouse"
+      },
+      "description": "VAs whose Environment Promotion changed between two consecutive weekly reads that carried the type, newest first. Environment Promotion (decided 7 Dec 2026): a VA is on it when the studio's environment product type reads anything other than static; a VA whose type was not read shows \"Not reported yet\", never \"Not on EP\". It sits beside the target features and is not one of them (not in \"3 or more\"). Counts of VAs and customers only. History is today's rule applied to the type stored with each weekly read, not what a page showed at the time; a read without the type is skipped, never taken as \"Not on EP\".\n\n**Source:** n360.v_ep_change (n360.va_config_snapshot)  \n**Filter:** Customer  \n**Window:** every weekly read",
+      "gridPos": {
+        "x": 0,
+        "y": 116,
+        "w": 12,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "n360-clickhouse"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT concat(toString(toDayOfMonth(e.snapshot_date)), ' ', formatDateTime(e.snapshot_date, '%b %Y')) AS `Read on`, a.display_name AS Customer, concat(v.va_name, ' (', arrayStringConcat(v.channels, ', '), ')') AS VA,\n                   concat(if(e.prev_ep = 1, 'On EP', 'Not on EP'), ' \u2192 ', if(e.ep_on = 1, 'On EP', 'Not on EP')) AS Change,\n                   concat('/d/n360-adoption-va?var-account=', e.account, '&var-va=', toString(e.bot_id)) AS drill\n            FROM n360.v_ep_change AS e INNER JOIN n360.va AS v ON v.bot_id = e.bot_id\n            INNER JOIN n360.account AS a ON a.account = e.account\n            WHERE e.account IN (${account:singlequote}) ORDER BY e.snapshot_date DESC, Customer, VA",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No change in any read"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "drill"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Read on"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Customer"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Change"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": ".*\u2192 On EP$",
+                      "result": {
+                        "color": "#76C893",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VA"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open this VA's adoption",
+                    "url": "${__data.fields.drill}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm"
+      },
+      "n360MayBeEmpty": "no VA changed"
     }
   ],
   "links": [
